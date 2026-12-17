@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test --experimental-strip-types lib/permissions.test.ts"
+    "test": "node --test --experimental-strip-types lib/permissions.test.ts lib/data/profile.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

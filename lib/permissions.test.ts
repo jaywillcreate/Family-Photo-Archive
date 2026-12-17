@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROLES, can, canAssignRole, grant } from "./permissions.ts";
+import { ROLES, can, canAssignRole, canEditProfile, canRemoveProfile, grant, rolesToOffer } from "./permissions.ts";
 
 test("owner can do everything", () => {
   assert.ok(can("owner", "site.settings") && can("owner", "photos.delete"));
@@ -23,4 +23,31 @@ test("roles are handed out downward only", () => {
   assert.equal(canAssignRole("admin", "editor"), true);
   assert.equal(canAssignRole("admin", "owner"), false);
   assert.equal(canAssignRole("editor", "viewer"), false);
+});
+
+const owner = { id: "o", role: "owner" } as const, admin = { id: "a", role: "admin" } as const;
+const editor = { id: "e", role: "editor" } as const, viewer = { id: "v", role: "viewer" } as const;
+const all = [owner, admin, editor, viewer];
+test("everyone edits their own profile; managers edit roles below them", () => {
+  assert.equal(canEditProfile(viewer, viewer), true);
+  assert.equal(canEditProfile(viewer, editor), false);
+  assert.equal(canEditProfile(editor, viewer), false);
+  assert.equal(canEditProfile(admin, editor), true);
+  assert.equal(canEditProfile(admin, owner), false);
+  assert.equal(canEditProfile(admin, { id: "a2", role: "admin" }), false);
+});
+test("profiles are removed by their owner or a manager above them", () => {
+  assert.equal(canRemoveProfile(viewer, viewer, all), true);
+  assert.equal(canRemoveProfile(admin, viewer, all), true);
+  assert.equal(canRemoveProfile(editor, viewer, all), false);
+  assert.equal(canRemoveProfile(admin, owner, all), false);
+});
+test("the last owner cannot be removed, even by themselves", () => {
+  assert.equal(canRemoveProfile(owner, owner, all), false);
+  assert.equal(canRemoveProfile(owner, owner, [...all, { id: "o2", role: "owner" }]), true);
+});
+test("only managers hand out roles, never guest and never their own or higher", () => {
+  assert.deepEqual(rolesToOffer("owner"), ["admin", "editor", "contributor", "viewer"]);
+  assert.deepEqual(rolesToOffer("admin"), ["editor", "contributor", "viewer"]);
+  assert.deepEqual(rolesToOffer("editor"), []);
 });

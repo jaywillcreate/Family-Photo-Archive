@@ -1,11 +1,11 @@
 import type { Member, Photo } from "./types.ts";
 
 export const MEMBERS: Member[] = [
-  { id: "nk", name: "Nalini Khan", initials: "NK", role: "owner", tone: "hibiscus", branch: "Khan, Toronto" },
-  { id: "rp", name: "Rajendra Persaud", initials: "RP", role: "admin", branch: "Persaud, Queens" },
-  { id: "dr", name: "Devika Ramnarine", initials: "DR", role: "editor", tone: "sun", branch: "Ramnarine, Georgetown" },
-  { id: "ik", name: "Imran Khan", initials: "IK", role: "contributor", tone: "ink", branch: "Khan, Toronto" },
-  { id: "as", name: "Asha Singh", initials: "AS", role: "viewer", tone: "neutral", branch: "Singh, London" },
+  { id: "nk", name: "Nalini Khan", initials: "NK", role: "owner", tone: "hibiscus", branch: "Khan, Toronto", livesIn: "Toronto", born: 1984, bio: "Keeper of the albums. I started scanning Nani's photos in 2024 so the cousins could all see them." },
+  { id: "rp", name: "Rajendra Persaud", initials: "RP", role: "admin", branch: "Persaud, Queens", livesIn: "Richmond Hill, Queens", born: 1958, bio: "Born in Port Mourant. I can put a name to most faces from before 1971." },
+  { id: "dr", name: "Devika Ramnarine", initials: "DR", role: "editor", tone: "sun", branch: "Ramnarine, Georgetown", livesIn: "Georgetown" },
+  { id: "ik", name: "Imran Khan", initials: "IK", role: "contributor", tone: "ink", branch: "Khan, Toronto", livesIn: "Toronto" },
+  { id: "as", name: "Asha Singh", initials: "AS", role: "viewer", tone: "neutral", branch: "Singh, London", livesIn: "London" },
 ];
 export const PEOPLE = ["Savitri Persaud", "Hari Persaud", "Rajendra Persaud", "Anjali Khan", "Omar Khan", "Devika Ramnarine", "Nalini Khan", "Imran Khan", "Asha Singh", "Maya Khan"];
 

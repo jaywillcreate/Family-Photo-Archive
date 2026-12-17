@@ -6,36 +6,44 @@ Next.js (App Router, TypeScript) front end built from the Family Photo Archive d
 
     npm install
     npm run dev      # http://localhost:3000
-    npm test         # role rules
+    npm test         # role rules and profile form rules
     npm run build
 
 ## What is here
 
-- `app/(site)/`: the family site. Home `/`, album, photo, family tree `/tree`, slideshow builder, profile `/profile`.
-- `app/portal/`: the content portal. Overview `/portal`, library, members and roles, activity log. Review queue and settings are placeholders.
-- `components/`: `SiteNav`, `PortalShell`, `Icon` (the 69 icons).
-- `styles/`: `tokens.css` and `components.css` come from the design system; edit them there and copy across.
-- `lib/data/`: the data interface and its two backends. `lib/upload/`: the upload queue and file preparation. `components/archive/`: the live screens.
-- `lib/permissions.ts`: the six roles and what each can do (`can`, `grant`, `canAssignRole`), with tests.
-- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links.
+- `app/(site)/`: the family site. Home `/`, album, photo, family tree `/tree`, slideshow builder, your profile `/profile` and a relative's `/profile/<id>`.
+- `app/portal/`: the content portal. Overview `/portal`, library, review queue, members and roles, activity log, settings.
+- `app/error.tsx`, `app/not-found.tsx`: what shows when a page crashes or does not exist.
+- `components/`: `SiteNav`, `PortalShell`, `Icon` (the 69 icons). `components/archive/`: the live screens, the profile dialog and the account menu. `components/ui/Feedback.tsx`: dialogs, confirmations, toasts and the theme.
+- `styles/`: `tokens.css` and `components.css` come from the design system; edit them there and copy across. `app.css` holds the pieces the live screens added (dialog, toasts, account menu, profile form). Fold it into the design system when that is next revised.
+- `lib/data/`: the data interface and its two backends, plus `profile.ts` (the profile form's rules, with tests). `lib/upload/`: the upload queue and file preparation.
+- `lib/permissions.ts`: the six roles and what each can do (`can`, `grant`, `canAssignRole`, `canEditProfile`, `canRemoveProfile`), with tests.
+- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links. `0003_profiles.sql` adds the profile fields and rules.
 - `public/pictures/`: placeholder illustrations.
 
 ## Status
 
 Working now, with no account, in one browser (see `docs/ARCHITECTURE.md`):
 
-- **Library** `/portal/library`: drag-and-drop uploads with a queue, progress and cancel; duplicate detection; search, filters and sorting; select several to favourite, mark reviewed or delete.
-- **Photo page** `/photos/<id>`: edit title, place, year and story; name the people in it; favourite; download the original; live comments.
-- **Review queue** `/portal/review`: the photos still waiting for names and dates.
-- **Members and roles** `/portal/members`: change a relative's role (only downward from your own), with the permissions table drawn from `lib/permissions.ts`.
-- **Activity log** `/portal/activity`, for Owner and Admin.
-- **Header**: search goes to the library, and the phone menu opens.
-- **Roles**: the "View as" menu in the portal switches between the five sample relatives so you can try each role.
+- **Profiles**: add a profile, edit it (name, picture, branch, where you live, year of birth, a few words, colour, email) and remove it. Open the avatar in the header for your own; `/portal/members` lists everyone.
+  - Everyone edits their own profile. An Owner or Admin also edits the profiles of roles below their own.
+  - An Owner or Admin picks the role of a profile they add. Anyone else can add a profile too while there is no sign-in; it starts as a Viewer.
+  - Anyone can remove their own profile, and an Owner or Admin can remove roles below theirs. The last Owner can never be removed.
+  - A removed person's photos and comments stay, shown as from a former member. Renaming a profile renames them on the photos they are named in.
+- **Profile page** `/profile`, `/profile/<id>`: live counts, photos of the person, their uploads, their favourites, and what their role can do.
+- **Library** `/portal/library`: drag-and-drop uploads with a queue, progress and cancel; duplicate detection; search, filters and sorting; select several (or all) to favourite, mark reviewed or delete.
+- **Photo page** `/photos/<id>`: edit title, place, year and story; name the people in it (relatives and everyone with a profile); favourite; download the original; delete; live comments, which their author or a manager can delete.
+- **Review queue** `/portal/review`: the photos still waiting for names and dates. The sidebar badge is the live count.
+- **Members and roles** `/portal/members`: find, add, edit and remove profiles; change a relative's role (only downward from your own), with the permissions table drawn from `lib/permissions.ts`.
+- **Activity log** `/portal/activity`, for Owner and Admin, including profile changes.
+- **Settings** `/portal/settings`: light, dark or device theme; storage used; in local mode, download a backup and reset to the samples.
+- **Headers**: search in both headers goes to the library; the avatar opens the account menu (your profile, switch profile, add a profile, theme).
 - **Live updates and presence** between open tabs.
+- **When things go wrong**: a failed save says so instead of failing silently, anything that cannot be undone asks first, a crashed page offers a retry, and blocked browser storage is explained.
 
-Still static (designed, not wired): home, album, family tree, slideshow builder, profile and portal overview. Their links work; their buttons do nothing yet.
+Still static (designed, not wired): home, album, family tree, slideshow builder and the portal overview's figures. Their links work; their filters, year bars and editing buttons do nothing yet, because albums, the tree and slideshows are not data yet.
 
-Not done: sign-in, and the shared Supabase backend has not been run against a live project.
+Not done: sign-in, and the shared Supabase backend has not been run against a live project. Until sign-in exists, "Switch profile" in the account menu stands in for it, so the role rules guide the screens but do not stop a determined person in local mode.
 
 ## Deploy on Vercel
 
@@ -48,6 +56,6 @@ Photos never pass through Vercel's functions (they go from the browser to storag
 
 ## Next steps
 
-1. Create a Supabase project, run both migrations, and set the three values in `.env.local` (see `.env.example`).
-2. Add sign-in and invitations; replace "View as" with the signed-in member.
+1. Create a Supabase project, run the three migrations in order, and set the three values in `.env.local` (see `.env.example`).
+2. Add sign-in and invitations; replace "Switch profile" with the signed-in member, and link `members.user_id` so the profile rules in `0003_profiles.sql` apply.
 3. Albums and folders as data, then the tree editor, slideshow builder and guest share links.

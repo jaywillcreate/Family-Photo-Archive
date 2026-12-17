@@ -1,21 +1,31 @@
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, NewPhoto, Photo, Presence } from "./types.ts";
+import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Photo, Presence } from "./types.ts";
 import { MEMBERS, SEED_PHOTOS } from "./seed.ts";
+import { initialsOf } from "./profile.ts";
 
-const STORES = ["photos", "blobs", "comments", "activity"] as const;
+const STORES = ["photos", "blobs", "comments", "activity", "members", "meta"] as const;
 type StoreName = (typeof STORES)[number];
+const DB_NAME = "fpa-archive", DB_VERSION = 2;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("fpa-archive", 1);
+    if (typeof indexedDB === "undefined") return reject(new Error("This browser has no storage for the archive"));
+    let req: IDBOpenDBRequest;
+    try { req = indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { return reject(e); }
     req.onupgradeneeded = () => {
       for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      // Another tab opening a newer version must not be held up by this one.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
+    req.onerror = () => reject(req.error ?? new Error("The archive could not be opened"));
+    req.onblocked = () => reject(new Error("Close the other tabs showing the archive, then reload this one"));
   });
 }
 const done = <T,>(req: IDBRequest<T>) => new Promise<T>((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+const finished = (tx: IDBTransaction) => new Promise<void>((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error ?? new Error("The change was not saved")); });
+const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
 /**
  * Keeps everything in this browser (IndexedDB) and syncs between tabs with BroadcastChannel.
@@ -24,38 +34,80 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toStr
 export class LocalStore implements ArchiveStore {
   readonly kind = "local" as const;
   private db = open();
-  private channel = new BroadcastChannel("fpa-archive");
+  private channel: BroadcastChannel | null = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(DB_NAME);
   private listeners = new Set<(t: ChangeTable) => void>();
   private presence = new Map<string, Presence>();
   private urls = new Map<string, string>();
   private seeded: Promise<void>;
 
   constructor() {
-    this.channel.onmessage = (e) => {
+    if (this.channel) this.channel.onmessage = (e) => {
       if (e.data?.presence) this.presence.set(e.data.presence.memberId, e.data.presence);
       this.emit(e.data?.table ?? "presence", false);
     };
     this.seeded = this.seed();
+    // If seeding fails the first read reports it; do not leave an unhandled rejection behind.
+    this.seeded.catch(() => {});
   }
+  /** Resolves once the browser database is open and the sample content is in place. Rejects if storage is blocked. */
+  ready() { return this.seeded; }
+
   private async tx(store: StoreName, mode: IDBTransactionMode = "readonly") { return (await this.db).transaction(store, mode).objectStore(store); }
+  private async write(stores: StoreName[], work: (get: (s: StoreName) => IDBObjectStore) => void) {
+    const tx = (await this.db).transaction(stores, "readwrite");
+    work((s) => tx.objectStore(s));
+    await finished(tx);
+  }
+  /** Sample content goes in once. A flag, not an empty table, says so: deleting every photo must not bring the samples back. */
   private async seed() {
-    const s = await this.tx("photos");
-    if ((await done(s.count())) > 0) return;
-    const w = await this.tx("photos", "readwrite");
-    for (const p of SEED_PHOTOS) w.put(p, p.id);
-    await done(w.count());
+    const meta = await this.tx("meta");
+    const [photosDone, membersDone] = await Promise.all([done(meta.get("seeded:photos")), done(meta.get("seeded:members"))]);
+    if (!photosDone) {
+      const had = await done((await this.tx("photos")).count());
+      await this.write(["photos", "meta"], (s) => { if (had === 0) for (const p of SEED_PHOTOS) s("photos").put(p, p.id); s("meta").put(true, "seeded:photos"); });
+    }
+    if (!membersDone) {
+      // Roles changed before profiles moved into the database were kept in localStorage; carry them over.
+      let roles: Record<string, Member["role"]> = {};
+      try { roles = JSON.parse(localStorage.getItem("fpa-roles") ?? "{}") ?? {}; } catch {}
+      await this.write(["members", "meta"], (s) => {
+        MEMBERS.forEach((m, i) => s("members").put({ ...m, role: roles[m.id] ?? m.role, joinedAt: Date.UTC(2024, 2, 1) + i * 86_400_000 }, m.id));
+        s("meta").put(true, "seeded:members");
+      });
+    }
   }
   private emit(table: ChangeTable, broadcast = true) {
-    for (const l of this.listeners) l(table);
-    if (broadcast) this.channel.postMessage({ table });
+    for (const l of this.listeners) { try { l(table); } catch {} }
+    if (broadcast) { try { this.channel?.postMessage({ table }); } catch {} }
   }
+
   async listMembers(): Promise<Member[]> {
-    try { const saved = JSON.parse(localStorage.getItem("fpa-roles") ?? "{}"); return MEMBERS.map((m) => ({ ...m, role: saved[m.id] ?? m.role })); } catch { return MEMBERS; }
+    await this.seeded;
+    return ((await done((await this.tx("members")).getAll())) as Member[]).sort((a, b) => (a.joinedAt ?? 0) - (b.joinedAt ?? 0) || a.name.localeCompare(b.name));
   }
+  private async getMember(id: string) { await this.seeded; return (await done((await this.tx("members")).get(id))) as Member | undefined; }
   async setRole(memberId: string, role: Member["role"]) {
-    const saved = JSON.parse(localStorage.getItem("fpa-roles") ?? "{}"); saved[memberId] = role;
-    localStorage.setItem("fpa-roles", JSON.stringify(saved)); this.emit("members");
+    const cur = await this.getMember(memberId); if (!cur) throw new Error("That profile no longer exists");
+    await this.write(["members"], (s) => s("members").put({ ...cur, role }, memberId)); this.emit("members");
   }
+  async addMember(profile: NewMember) {
+    await this.seeded;
+    const member: Member = { ...profile, name: profile.name.trim(), id: uid(), initials: initialsOf(profile.name), joinedAt: Date.now() };
+    await this.write(["members"], (s) => s("members").put(member, member.id)); this.emit("members");
+    return member;
+  }
+  async updateMember(memberId: string, patch: MemberPatch) {
+    const cur = await this.getMember(memberId); if (!cur) throw new Error("That profile no longer exists");
+    const next: Member = { ...cur, ...patch, id: cur.id, role: cur.role };
+    if (patch.name !== undefined) next.initials = initialsOf(next.name);
+    await this.write(["members"], (s) => s("members").put(next, memberId)); this.emit("members");
+  }
+  async removeMember(memberId: string) {
+    await this.seeded;
+    await this.write(["members"], (s) => s("members").delete(memberId));
+    this.presence.delete(memberId); this.emit("members");
+  }
+
   async listPhotos() { await this.seeded; return (await done((await this.tx("photos")).getAll()) as Photo[]).sort((a, b) => b.createdAt - a.createdAt); }
   async getPhoto(id: string) { await this.seeded; return (await done((await this.tx("photos")).get(id))) as Photo | undefined; }
   async findByHash(hash: string) { return (await this.listPhotos()).find((p) => p.hash === hash); }
@@ -67,22 +119,29 @@ export class LocalStore implements ArchiveStore {
       await new Promise((r) => setTimeout(r, 60));
       onProgress?.((original.size * i) / 4, original.size);
     }
-    const blobs = await this.tx("blobs", "readwrite");
-    blobs.put(original, photo.id + ":full"); blobs.put(thumb, photo.id + ":thumb");
-    await done(blobs.count());
-    await done((await this.tx("photos", "readwrite")).put(photo, photo.id));
+    try {
+      // One transaction: the record never exists without its picture, or the picture without its record.
+      await this.write(["blobs", "photos"], (s) => { s("blobs").put(original, photo.id + ":full"); s("blobs").put(thumb, photo.id + ":thumb"); s("photos").put(photo, photo.id); });
+    } catch (e) {
+      if ((e as Error)?.name === "QuotaExceededError") throw new Error("This browser is out of space for photos");
+      throw e;
+    }
     this.emit("photos");
     return photo;
   }
   async updatePhoto(id: string, patch: Partial<Photo>) {
-    const cur = await this.getPhoto(id); if (!cur) return;
-    await done((await this.tx("photos", "readwrite")).put({ ...cur, ...patch, id }, id));
+    const cur = await this.getPhoto(id); if (!cur) throw new Error("That photo no longer exists");
+    await this.write(["photos"], (s) => s("photos").put({ ...cur, ...patch, id }, id));
     this.emit("photos");
   }
   async deletePhoto(id: string) {
-    await done((await this.tx("photos", "readwrite")).delete(id));
-    const blobs = await this.tx("blobs", "readwrite"); blobs.delete(id + ":full"); blobs.delete(id + ":thumb");
-    this.emit("photos");
+    const comments = ((await done((await this.tx("comments")).getAll())) as Comment[]).filter((c) => c.photoId === id);
+    await this.write(["photos", "blobs", "comments"], (s) => {
+      s("photos").delete(id); s("blobs").delete(id + ":full"); s("blobs").delete(id + ":thumb");
+      for (const c of comments) s("comments").delete(c.id);
+    });
+    for (const size of ["full", "thumb"]) { const url = this.urls.get(id + ":" + size); if (url) { URL.revokeObjectURL(url); this.urls.delete(id + ":" + size); } }
+    this.emit("photos"); if (comments.length) this.emit("comments");
   }
   async photoUrl(photo: Photo, size: "thumb" | "full") {
     if (photo.src) return photo.src;
@@ -95,14 +154,34 @@ export class LocalStore implements ArchiveStore {
   async listComments(photoId: string) { return ((await done((await this.tx("comments")).getAll())) as Comment[]).filter((c) => c.photoId === photoId).sort((a, b) => a.createdAt - b.createdAt); }
   async addComment(photoId: string, authorId: string, body: string) {
     const c: Comment = { id: uid(), photoId, authorId, body, createdAt: Date.now() };
-    await done((await this.tx("comments", "readwrite")).put(c, c.id)); this.emit("comments");
+    await this.write(["comments"], (s) => s("comments").put(c, c.id)); this.emit("comments");
   }
-  async listActivity(limit = 50) { return ((await done((await this.tx("activity")).getAll())) as Activity[]).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit); }
+  async deleteComment(commentId: string) { await this.write(["comments"], (s) => s("comments").delete(commentId)); this.emit("comments"); }
+  async listActivity(limit = 50) { await this.seeded; return ((await done((await this.tx("activity")).getAll())) as Activity[]).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit); }
   async log(actorId: string, verb: string, detail: string, photoId?: string) {
     const a: Activity = { id: uid(), actorId, verb, detail, photoId, createdAt: Date.now() };
-    await done((await this.tx("activity", "readwrite")).put(a, a.id)); this.emit("activity");
+    // The log is a courtesy. A failure to write it must never undo or hide the action it describes.
+    try { await this.write(["activity"], (s) => s("activity").put(a, a.id)); this.emit("activity"); } catch {}
   }
   subscribe(listener: (t: ChangeTable) => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  announce(memberId: string, where: string) { this.channel.postMessage({ table: "presence", presence: { memberId, where, at: Date.now() } }); }
+  announce(memberId: string, where: string) { try { this.channel?.postMessage({ table: "presence", presence: { memberId, where, at: Date.now() } }); } catch {} }
   others(where: string, selfId: string) { const now = Date.now(); return [...this.presence.values()].filter((p) => p.where === where && p.memberId !== selfId && now - p.at < 8000); }
+
+  /** Everything except the picture files, for a backup the person can keep. */
+  async exportData() {
+    const [members, photos, comments, activity] = await Promise.all([
+      this.listMembers(), this.listPhotos(), done((await this.tx("comments")).getAll()) as Promise<Comment[]>, this.listActivity(10_000),
+    ]);
+    return { exportedAt: new Date().toISOString(), members, photos, comments, activity };
+  }
+  /** Clears this browser's copy and puts the sample content back. */
+  async reset() {
+    await this.seeded.catch(() => {});
+    await this.write([...STORES], (s) => { for (const name of STORES) s(name).clear(); });
+    for (const url of this.urls.values()) URL.revokeObjectURL(url);
+    this.urls.clear(); this.presence.clear();
+    try { localStorage.removeItem("fpa-roles"); } catch {}
+    this.seeded = this.seed(); await this.seeded;
+    for (const t of ["members", "photos", "comments", "activity"] as const) this.emit(t);
+  }
 }
