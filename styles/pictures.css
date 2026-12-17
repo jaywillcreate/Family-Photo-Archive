@@ -1,0 +1,12 @@
+/* Placeholder pictures. Replace with real photos served from storage. */
+div.fpa-ph[class*="pic-"]{background-size:cover;background-position:center;color:transparent}
+div.fpa-ph.pic-falls{background-image:url("/pictures/falls.svg")}
+div.fpa-ph.pic-house{background-image:url("/pictures/house.svg")}
+div.fpa-ph.pic-shore{background-image:url("/pictures/shore.svg")}
+div.fpa-ph.pic-boat{background-image:url("/pictures/boat.svg")}
+div.fpa-ph.pic-portrait{background-image:url("/pictures/portrait.svg")}
+div.fpa-ph.pic-portrait2{background-image:url("/pictures/portrait2.svg")}
+div.fpa-ph.pic-family{background-image:url("/pictures/family.svg")}
+div.fpa-ph.pic-market{background-image:url("/pictures/market.svg")}
+body{margin:0}
+a{color:#0c5a43}
