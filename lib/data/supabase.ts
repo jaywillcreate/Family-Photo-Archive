@@ -1,9 +1,23 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, NewPhoto, Photo, Presence } from "./types.ts";
+import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Photo, Presence } from "./types.ts";
+import { initialsOf } from "./profile.ts";
 
 const BUCKET = "photos";
 type Row = Record<string, any>;
+const MEMBER_COLUMNS = "id, display_name, role, branch, email, tone, lives_in, born, bio, avatar, created_at";
+const toMember = (m: Row): Member => ({
+  id: m.id, name: m.display_name, initials: initialsOf(m.display_name), role: m.role, branch: m.branch ?? undefined, email: m.email ?? undefined, tone: m.tone ?? undefined,
+  livesIn: m.lives_in ?? undefined, born: m.born ?? undefined, bio: m.bio ?? undefined, avatar: m.avatar ?? undefined, joinedAt: m.created_at ? Date.parse(m.created_at) : undefined,
+});
+/** Profile fields as columns. A field present but `undefined` is written as null, which clears it. */
+const memberRow = (p: MemberPatch): Row => {
+  const row: Row = {};
+  if ("name" in p) row.display_name = p.name; if ("branch" in p) row.branch = p.branch ?? null; if ("email" in p) row.email = p.email ?? null;
+  if ("tone" in p) row.tone = p.tone ?? null; if ("livesIn" in p) row.lives_in = p.livesIn ?? null; if ("born" in p) row.born = p.born ?? null;
+  if ("bio" in p) row.bio = p.bio ?? null; if ("avatar" in p) row.avatar = p.avatar ?? null;
+  return row;
+};
 const toPhoto = (r: Row): Photo => ({
   id: r.id, title: r.title ?? "Untitled", story: r.story ?? undefined, takenYear: r.taken_year ?? undefined, place: r.place ?? undefined,
   folder: r.folder_name ?? "", uploadedBy: r.uploaded_by, createdAt: Date.parse(r.created_at), bytes: r.bytes ?? 0, width: r.width ?? 0, height: r.height ?? 0,
@@ -30,6 +44,7 @@ export class SupabaseStore implements ArchiveStore {
     this.room = this.client.channel("family:" + familyId)
       .on("postgres_changes", { event: "*", schema: "public", table: "photos", filter: `family_id=eq.${familyId}` }, emit("photos"))
       .on("postgres_changes", { event: "*", schema: "public", table: "comments", filter: `family_id=eq.${familyId}` }, emit("comments"))
+      .on("postgres_changes", { event: "*", schema: "public", table: "members", filter: `family_id=eq.${familyId}` }, emit("members"))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "activity", filter: `family_id=eq.${familyId}` }, emit("activity"))
       .on("presence", { event: "sync" }, () => {
         this.presence = Object.values(this.room.presenceState()).flat().map((p: any) => ({ memberId: p.memberId, where: p.where, at: Date.now() }));
@@ -37,14 +52,28 @@ export class SupabaseStore implements ArchiveStore {
       })
       .subscribe();
   }
+  private changed(t: ChangeTable) { this.listeners.forEach((l) => l(t)); }
+  async ready() { const { error } = await this.client.from("members").select("id").eq("family_id", this.familyId).limit(1); if (error) throw error; }
   async listMembers(): Promise<Member[]> {
-    const { data, error } = await this.client.from("members").select("id, display_name, role, branch").eq("family_id", this.familyId);
+    const { data, error } = await this.client.from("members").select(MEMBER_COLUMNS).eq("family_id", this.familyId).neq("status", "paused").order("created_at");
     if (error) throw error;
-    return (data ?? []).map((m) => ({ id: m.id, name: m.display_name, role: m.role, branch: m.branch ?? undefined, initials: m.display_name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase() }));
+    return (data ?? []).map(toMember);
   }
   async setRole(memberId: string, role: Member["role"]) {
     const { error } = await this.client.from("members").update({ role }).eq("id", memberId); if (error) throw error;
-    this.listeners.forEach((l) => l("members"));
+    this.changed("members");
+  }
+  async addMember(profile: NewMember) {
+    const { data, error } = await this.client.from("members").insert({ family_id: this.familyId, role: profile.role, ...memberRow(profile) }).select(MEMBER_COLUMNS).single();
+    if (error) throw error; this.changed("members"); return toMember(data);
+  }
+  async updateMember(memberId: string, patch: MemberPatch) {
+    const { error } = await this.client.from("members").update(memberRow(patch)).eq("id", memberId); if (error) throw error;
+    this.changed("members");
+  }
+  async removeMember(memberId: string) {
+    const { error } = await this.client.from("members").delete().eq("id", memberId); if (error) throw error;
+    this.changed("members");
   }
   async listPhotos() {
     const { data, error } = await this.client.from("photos").select("*").eq("family_id", this.familyId).order("created_at", { ascending: false });
@@ -104,6 +133,7 @@ export class SupabaseStore implements ArchiveStore {
   async addComment(photoId: string, authorId: string, body: string) {
     const { error } = await this.client.from("comments").insert({ family_id: this.familyId, photo_id: photoId, author_id: authorId, body }); if (error) throw error;
   }
+  async deleteComment(commentId: string) { const { error } = await this.client.from("comments").delete().eq("id", commentId); if (error) throw error; }
   async listActivity(limit = 50): Promise<Activity[]> {
     const { data } = await this.client.from("activity").select("*").eq("family_id", this.familyId).order("created_at", { ascending: false }).limit(limit);
     return (data ?? []).map((a) => ({ id: String(a.id), actorId: a.actor_id, verb: a.verb, detail: a.detail?.text ?? "", photoId: a.detail?.photoId, createdAt: Date.parse(a.created_at) }));

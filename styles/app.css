@@ -1,0 +1,108 @@
+/* Site-level additions on top of the design system: the pieces the live screens needed that the
+   component bundle does not have yet. Every value is still a token. Fold these into
+   design-system/components/bundle.css when the design system is next revised. */
+
+html{color-scheme:light;scroll-behavior:smooth}
+html[data-theme=dark]{color-scheme:dark}
+a{color:var(--forest)}
+::selection{background:var(--sun);color:var(--on-sun)}
+
+/* Skip link: the first thing a keyboard reaches. */
+.fpa-skip{position:absolute;left:var(--space-3);top:-64px;z-index:50;padding:var(--space-3) var(--space-4);background:var(--sun);color:var(--on-sun);font-weight:600;border-radius:var(--radius-sm);text-decoration:none}
+.fpa-skip:focus{top:var(--space-3)}
+
+/* Modal: a native dialog wrapping .fpa-dialog. */
+.fpa-modal{padding:0;border:0;background:none;color:var(--ink);width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:visible}
+.fpa-modal::backdrop{background:rgba(18,16,10,.62)}
+.fpa-modal[open]{animation:fpa-rise .16s ease-out}
+.fpa-modal .fpa-dialog{width:100%;display:flex;flex-direction:column;max-height:calc(100dvh - 24px);box-shadow:12px 12px 0 var(--sun),var(--shadow-lg);border-radius:var(--radius-lg)}
+.fpa-modal .fpa-dialog__head{padding:var(--space-4) var(--space-4) var(--space-3) var(--space-5);border-bottom:1px solid var(--line)}
+.fpa-modal .fpa-dialog__title{font-weight:900;text-transform:uppercase;letter-spacing:-0.02em}
+.fpa-modal .fpa-dialog__body{overflow-y:auto;padding:var(--space-5)}
+.fpa-modal .fpa-dialog__foot{justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
+.fpa-modal--sm{width:min(440px,calc(100vw - 24px))}
+@keyframes fpa-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* Toasts: bottom of the screen, above the phone tab bar. */
+.fpa-toasts{position:fixed;left:0;right:0;bottom:var(--space-5);z-index:40;display:flex;flex-direction:column;align-items:center;gap:var(--space-2);padding:0 var(--space-3);pointer-events:none}
+.fpa-toasts .fpa-toast{pointer-events:auto;max-width:min(520px,100%);animation:fpa-rise .16s ease-out;border-left:6px solid var(--sun)}
+.fpa-toasts .fpa-toast[data-tone=error]{border-left-color:var(--hibiscus)}
+.fpa-toasts .fpa-toast .fpa-icon{flex:none;color:var(--sun)}
+.fpa-toasts .fpa-toast[data-tone=error] .fpa-icon{color:var(--hibiscus)}
+
+/* Account menu: a popover under the avatar. */
+.fpa-account{position:relative;display:inline-flex}
+.fpa-account__btn{display:inline-flex;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;color:inherit}
+.fpa-account__btn:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+.fpa-top .fpa-account__btn:focus-visible{outline-color:var(--focus)}
+.fpa-account__btn .fpa-avatar{transition:box-shadow .12s ease}
+.fpa-account__btn:hover .fpa-avatar,.fpa-account__btn[aria-expanded=true] .fpa-avatar{box-shadow:0 0 0 2px var(--stage),0 0 0 4px var(--sun)}
+.fpa-account .fpa-menu{position:absolute;right:0;top:calc(100% + var(--space-2));z-index:30;width:288px;max-width:calc(100vw - 24px);max-height:min(560px,calc(100dvh - 96px));overflow-y:auto;color:var(--ink);box-shadow:8px 8px 0 var(--sun),var(--shadow-md);animation:fpa-rise .12s ease-out;font-family:var(--font-sans);text-transform:none;letter-spacing:0}
+.fpa-menu a{display:flex;align-items:center;gap:var(--space-3);min-height:40px;padding:0 var(--space-3);border-radius:var(--radius-sm);color:var(--ink);font-size:14px;font-weight:400;text-decoration:none}
+.fpa-menu a:hover{background:var(--surface-sunken)}
+.fpa-menu a:focus-visible{outline:2px solid transparent;box-shadow:var(--focus-ring)}
+.fpa-menu button{width:100%}
+.fpa-menu button[role=radio][aria-checked=true]{font-weight:600;background:var(--surface-sunken)}
+.fpa-menu button[role=radio][aria-checked=true]::after{content:"";flex:none;margin-left:var(--space-2);width:8px;height:8px;border-radius:50%;background:var(--forest)}
+.fpa-menu__label{padding:var(--space-2) var(--space-3) var(--space-1);font-size:11px;line-height:16px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-muted)}
+.fpa-account__who{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3) var(--space-3)}
+.fpa-account__who b{display:block;font-weight:600;font-size:15px;line-height:20px;overflow-wrap:anywhere}
+
+/* Profile form. */
+.fpa-form{display:flex;flex-direction:column;gap:var(--space-4)}
+.fpa-form__pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-4)}
+.fpa-form textarea.fpa-input{height:auto;min-height:104px;padding:var(--space-3);border-radius:var(--radius-md);resize:vertical;line-height:22px}
+.fpa-form .fpa-hint--error .fpa-icon{flex:none}
+.fpa-picture{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap}
+.fpa-swatches{display:flex;flex-wrap:wrap;gap:var(--space-2);border:0;margin:0;padding:0}
+.fpa-swatches legend{padding:0;margin-bottom:var(--space-2);font-size:14px;line-height:20px;font-weight:600}
+.fpa-swatch{position:relative;display:inline-flex;cursor:pointer}
+.fpa-swatch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.fpa-swatch .fpa-avatar{transition:box-shadow .12s ease,transform .12s ease}
+.fpa-swatch input:checked+.fpa-avatar{box-shadow:0 0 0 3px var(--surface-raised),0 0 0 5px var(--ink)}
+.fpa-swatch input:focus-visible+.fpa-avatar{box-shadow:var(--focus-ring)}
+.fpa-swatch:hover .fpa-avatar{transform:translateY(-2px)}
+.fpa-required{color:var(--hibiscus-ink)}
+
+/* Profile page. */
+.fpa-profile-hero__facts{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin:0;padding:0;list-style:none;font-weight:400}
+.fpa-profile-hero__facts li{display:inline-flex;align-items:center;gap:var(--space-2)}
+.fpa-pill{display:inline-flex;align-items:center;gap:var(--space-2);padding:6px var(--space-4) 6px 6px;background:var(--surface-raised);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--radius-pill);text-decoration:none;font-size:14px;font-weight:600;transition:transform .12s ease,box-shadow .12s ease}
+.fpa-pill:hover{transform:translateY(-2px);box-shadow:4px 4px 0 var(--stage)}
+.fpa-pill:focus-visible{outline:2px solid transparent;box-shadow:var(--focus-ring)}
+.fpa-pill[aria-current=page]{background:var(--stage);border-color:var(--stage);color:var(--sun)}
+.fpa-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--space-3)}
+.fpa-photo-grid .fpa-photo-card{width:auto}
+.fpa-caplist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 var(--space-6)}
+.fpa-caplist li{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--line)}
+.fpa-caplist li[data-can=no]{color:var(--ink-muted)}
+
+/* Table row actions and settings cards. */
+.fpa-actions{display:flex;gap:var(--space-1);justify-content:flex-end}
+.fpa-card{background:var(--surface-raised);border:1px solid var(--line);padding:var(--space-6) var(--space-5) var(--space-5);display:flex;flex-direction:column;gap:var(--space-4);min-width:0}
+.fpa-card h2{margin:0;font-family:var(--font-display);font-weight:900;font-size:19px;line-height:24px;letter-spacing:-0.02em;text-transform:uppercase}
+.fpa-card p{margin:0;max-width:60ch}
+.fpa-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:var(--space-4)}
+
+/* Loading: a quiet shimmer in place of content. */
+.fpa-skel{animation:fpa-pulse 1.2s ease-in-out infinite alternate}
+@keyframes fpa-pulse{from{opacity:.55}to{opacity:1}}
+
+/* Small refinements. */
+.fpa-btn[disabled],.fpa-chip[disabled]{opacity:.5;cursor:not-allowed}
+.fpa-btn[aria-busy=true]{cursor:progress}
+.fpa-nav__link,.fpa-nav-item,.fpa-tab,.fpa-menu button,.fpa-menu a{transition:background-color .12s ease,color .12s ease,border-color .12s ease}
+.fpa-photo-card img{transition:transform .3s ease}
+.fpa-photo-card:hover img{transform:scale(1.03)}
+.fpa-photo-card>a{overflow:hidden}
+.fpa-empty{background:var(--surface-raised)}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@container fpa (max-width:639px){
+  .fpa-toasts{bottom:88px}
+  .fpa-modal .fpa-dialog__foot{flex-direction:column-reverse;align-items:stretch}
+  .fpa-modal .fpa-dialog__foot .fpa-btn{width:100%;justify-content:center}
+  .fpa-actions{justify-content:flex-start}
+}

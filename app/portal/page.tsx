@@ -17,11 +17,11 @@ export default function PortalOverviewPage() {
 <div className={"fpa-stat__note"}>{"42 added this month"}</div>
 </div>
 </Link></div>
-<div style={{"paddingTop": "var(--space-5)"} as React.CSSProperties}><a className={"fpa-stat"} href={"#"} data-tone={"mint"}><div className={"fpa-stat__label"}><Icon name="scan" />{"To review"}</div>
+<div style={{"paddingTop": "var(--space-5)"} as React.CSSProperties}><Link className={"fpa-stat"} href={"/portal/review"} data-tone={"mint"}><div className={"fpa-stat__label"}><Icon name="scan" />{"To review"}</div>
 <div><div className={"fpa-stat__value"}>{"12"}</div>
 <div className={"fpa-stat__note"}>{"Scans without names"}</div>
 </div>
-</a></div>
+</Link></div>
 <div style={{"paddingTop": "0"} as React.CSSProperties}><Link className={"fpa-stat"} href={"/portal/members"} data-tone={"hibiscus"}><div className={"fpa-stat__label"}><Icon name="people" />{"Members"}</div>
 <div><div className={"fpa-stat__value"}>{"23"}</div>
 <div className={"fpa-stat__note"}>{"2 invitations waiting"}</div>
@@ -32,11 +32,11 @@ export default function PortalOverviewPage() {
 <div className={"fpa-stat__note"}>{"1 shared this week"}</div>
 </div>
 </Link></div>
-<div style={{"paddingTop": "0"} as React.CSSProperties}><a className={"fpa-stat"} href={"#"} data-tone={"forest"}><div className={"fpa-stat__label"}><Icon name="storage" />{"Storage"}</div>
+<div style={{"paddingTop": "0"} as React.CSSProperties}><Link className={"fpa-stat"} href={"/portal/settings"} data-tone={"forest"}><div className={"fpa-stat__label"}><Icon name="storage" />{"Storage"}</div>
 <div><div className={"fpa-stat__value"}>{"38%"}</div>
 <div className={"fpa-stat__note"}>{"38.2 GB of 100 GB"}</div>
 </div>
-</a></div>
+</Link></div>
 </section>
 
 <section style={{"display": "flex", "flexWrap": "wrap", "gap": "var(--space-5)", "alignItems": "stretch", "paddingTop": "var(--space-6)", "paddingBottom": "var(--space-7)", "paddingLeft": "var(--gutter)", "paddingRight": "var(--gutter)"} as React.CSSProperties}><div className={"fpa-fret"} style={{"flex": "999 1 440px", "minWidth": "0", "boxSizing": "border-box", "padding": "var(--space-6) var(--space-5) var(--space-5)", "background": "var(--surface-raised)", "border": "1px solid var(--line)", "display": "flex", "flexDirection": "column", "gap": "var(--space-3)"} as React.CSSProperties}><div className={"fpa-row"}><h2 className={"fpa-shout"} style={{"fontSize": "20px", "lineHeight": "24px", "margin": "0", "flex": "1"} as React.CSSProperties}>{"Review queue"}</h2><Link className={"fpa-btn fpa-btn--sm"} href={"/portal/library"}>{"Open all 12"}<Icon name="arrow-right" className="fpa-icon--sm" /></Link></div>

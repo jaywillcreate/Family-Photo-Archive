@@ -48,3 +48,20 @@ export async function thumbnail(file: Blob, edge = 640): Promise<{ thumb: Blob; 
 }
 
 export const titleFromName = (name: string) => name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+
+/**
+ * A square profile picture, cropped from the middle and small enough to keep with the profile itself.
+ * Throws when the browser cannot read the file as a picture.
+ */
+export async function avatarDataUrl(file: Blob, edge = 256): Promise<string> {
+  if (file.size > 25 * 1024 * 1024) throw new Error("Choose a picture smaller than 25 MB");
+  let bmp: ImageBitmap;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error("This file could not be read as a picture. Try a JPEG or PNG."); }
+  const side = Math.min(bmp.width, bmp.height), size = Math.min(edge, side);
+  const canvas = document.createElement("canvas"); canvas.width = size; canvas.height = size;
+  canvas.getContext("2d")!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  bmp.close();
+  const webp = canvas.toDataURL("image/webp", 0.85);
+  // Browsers that cannot write WebP answer with a PNG; a JPEG is far smaller for a photo.
+  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
+}

@@ -62,3 +62,25 @@ export function can(role: Role, capability: Capability, target: { ownsTarget?: b
 export function canAssignRole(actor: Role, newRole: Role): boolean {
   return can(actor, "members.manage") && ROLES.indexOf(newRole) > ROLES.indexOf(actor);
 }
+
+type Who = { id: string; role: Role };
+const rank = (r: Role) => ROLES.indexOf(r);
+
+/** Anyone edits their own profile. Someone who manages members also edits the profiles of roles below their own. */
+export function canEditProfile(actor: Who, target: Who): boolean {
+  return actor.id === target.id || (can(actor.role, "members.manage") && rank(target.role) > rank(actor.role));
+}
+
+/**
+ * Anyone may remove their own profile, and a manager may remove roles below their own.
+ * The archive must always keep one Owner, so the last Owner cannot be removed by anyone.
+ */
+export function canRemoveProfile(actor: Who, target: Who, everyone: readonly Who[]): boolean {
+  if (target.role === "owner" && everyone.filter((m) => m.role === "owner").length <= 1) return false;
+  return actor.id === target.id || (can(actor.role, "members.manage") && rank(target.role) > rank(actor.role));
+}
+
+/** Roles this person may give to a profile they add. Guests are share links, never profiles. */
+export function rolesToOffer(actor: Role): Role[] {
+  return ROLES.filter((r) => r !== "guest" && canAssignRole(actor, r));
+}
