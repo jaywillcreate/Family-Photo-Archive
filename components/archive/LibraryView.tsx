@@ -1,16 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/Icon";
 import { useUi } from "@/components/ui/Feedback";
 import { Avatar, PhotoImage, useArchive, useLive, usePresence } from "./ArchiveProvider";
+import { AlbumDialog, useAlbumRules } from "./AlbumParts";
 import Uploader from "./Uploader";
 
-type Filter = "all" | "review" | "favourites" | "mine";
+type Filter = "all" | "review" | "favourites" | "mine" | "unnamed";
 type Sort = "newest" | "oldest" | "title";
 
-export default function LibraryView({ initialFilter = "all", heading = "Berbice, 1958 to 1971" }: { initialFilter?: Filter; heading?: string }) {
+export default function LibraryView({ initialFilter = "all", heading = "The library" }: { initialFilter?: Filter; heading?: string }) {
   const { store, me, members, can } = useArchive();
   const ui = useUi();
   const loaded = useLive((s) => s.listPhotos(), ["photos"]);
@@ -21,7 +22,13 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   // A search typed into either header arrives as ?q=, including while this screen is already open.
-  const asked = useSearchParams().get("q") ?? "";
+  const params = useSearchParams(), router = useRouter();
+  const asked = params.get("q") ?? "";
+  // A decade chosen on the home page or the overview arrives as ?from=1960&to=1969.
+  const from = Number(params.get("from")) || undefined, to = Number(params.get("to")) || undefined;
+  const albums = useLive((s) => s.listAlbums(), ["albums"]) ?? [];
+  const albumRules = useAlbumRules();
+  const [newAlbum, setNewAlbum] = useState(false);
   useEffect(() => { setQuery(asked); if (asked) setFilter(initialFilter); }, [asked, initialFilter]);
   // Photos deleted elsewhere drop out of the selection.
   useEffect(() => setPicked((c) => (c.every((id) => photos.some((p) => p.id === id)) ? c : c.filter((id) => photos.some((p) => p.id === id)))), [photos]);
@@ -29,10 +36,11 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = photos.filter((p) =>
-      (filter === "all" || (filter === "review" && p.needsReview) || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "mine" && p.uploadedBy === me.id)) &&
-      (!q || [p.title, p.place, String(p.takenYear ?? ""), ...p.people].join(" ").toLowerCase().includes(q)));
+      (filter === "all" || (filter === "review" && p.needsReview) || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "mine" && p.uploadedBy === me.id) || (filter === "unnamed" && p.people.length === 0)) &&
+      (!from || (p.takenYear !== undefined && p.takenYear >= from)) && (!to || (p.takenYear !== undefined && p.takenYear <= to)) &&
+      (!q || [p.title, p.place, String(p.takenYear ?? ""), p.story, ...p.people].join(" ").toLowerCase().includes(q)));
     return [...list].sort((a, b) => sort === "title" ? a.title.localeCompare(b.title) : sort === "oldest" ? (a.takenYear ?? 9999) - (b.takenYear ?? 9999) : b.createdAt - a.createdAt);
-  }, [photos, filter, sort, query, me.id]);
+  }, [photos, filter, sort, query, me.id, from, to]);
   const chosen = photos.filter((p) => picked.includes(p.id));
   const deletable = chosen.length > 0 && chosen.every((p) => can("photos.delete", p));
   const toggle = (id: string) => setPicked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -54,6 +62,12 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
     if (ok) ui.toast(`${n(chosen.length)} deleted`);
     setPicked([]);
   }
+  async function intoAlbum(albumId: string) {
+    const album = albums.find((a) => a.id === albumId); if (!album) return;
+    const ok = await ui.run(async () => { await store.addToAlbum(albumId, chosen.map((p) => p.id)); await store.log(me.id, `added ${n(chosen.length)} to`, album.title); return true; }, "The photos were not added");
+    if (ok) { ui.toast(`${n(chosen.length)} added to "${album.title}"`); setPicked([]); }
+  }
+  const mine = albums.filter((a) => albumRules.mayChange(a));
   const selectable = shown.filter((p) => !picked.includes(p.id));
   const chip = (f: Filter, label: string, icon: string) => <button className="fpa-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}><Icon name={icon} className="fpa-icon--sm" />{label}</button>;
 
@@ -69,7 +83,8 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
       <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", padding: "var(--space-5) var(--gutter) var(--space-6)" }}>
         <div className="fpa-row">
           <div className="fpa-search" style={{ flex: "1 1 220px", maxWidth: 360 }}><label className="fpa-sr" htmlFor="lib-q">Search this folder</label><Icon name="search" /><input id="lib-q" className="fpa-input" type="search" placeholder="Search names, places, years" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
-          {chip("all", "All", "grid")}{chip("review", "Needs review", "clock")}{chip("favourites", "Favourites", "star")}{chip("mine", "My uploads", "upload")}
+          {chip("all", "All", "grid")}{chip("review", "Needs review", "clock")}{chip("favourites", "Favourites", "star")}{chip("mine", "My uploads", "upload")}{chip("unnamed", "Nobody named", "face")}
+          {from || to ? <button className="fpa-chip" aria-pressed="true" onClick={() => router.replace(asked ? "?q=" + encodeURIComponent(asked) : "?")}><Icon name="calendar" className="fpa-icon--sm" />{from && to ? `${from} to ${to}` : from ? `From ${from}` : `Up to ${to}`}<Icon name="close" className="fpa-icon--sm" /></button> : null}
           <span className="fpa-spacer" />
           <label className="fpa-sr" htmlFor="lib-sort">Sort</label>
           <select id="lib-sort" className="fpa-select" style={{ width: "auto" }} value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="newest">Newest added</option><option value="oldest">Oldest taken</option><option value="title">Title</option></select>
@@ -81,6 +96,12 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
             <span className="fpa-bulk__count"><button aria-label="Clear selection" style={{ width: 36, padding: 0, justifyContent: "center" }} onClick={() => setPicked([])}><Icon name="close" className="fpa-icon--sm" /></button>{chosen.length} selected</span>
             <button onClick={favourite}><Icon name="star" className="fpa-icon--sm" />Favourite</button>
             {chosen.some((p) => can("photos.edit", p)) ? <button onClick={reviewed}><Icon name="check" className="fpa-icon--sm" />Mark reviewed</button> : null}
+            {albumRules.mayCreate ? (
+              <><label className="fpa-sr" htmlFor="lib-album">Add the selected photos to an album</label>
+              <select id="lib-album" className="fpa-select" style={{ width: "auto", height: 36, fontSize: 14 }} value="" onChange={(e) => { if (e.target.value === "new") setNewAlbum(true); else if (e.target.value) void intoAlbum(e.target.value); }}>
+                <option value="">Add to album</option>{mine.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}<option value="new">New album from these</option>
+              </select></>
+            ) : null}
             {deletable ? <button data-danger="true" onClick={remove}><Icon name="trash" className="fpa-icon--sm" />Delete</button> : null}
           </div>
         ) : null}
@@ -91,7 +112,7 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
             <span className="fpa-empty__mark"><Icon name={photos.length === 0 ? "photo" : filter === "review" && !query ? "check" : "search"} className="fpa-icon--xl" /></span>
             <div className="fpa-empty__title">{photos.length === 0 ? "No photos yet" : filter === "review" && !query ? "Nothing waiting for review" : "No photos match"}</div>
             <p>{photos.length === 0 ? "Drop the first photos into the box below to start the archive." : filter === "review" && !query ? "Every photo has its names and dates. New uploads will wait here." : "Clear the search or choose another filter."}</p>
-            {photos.length > 0 && (query || filter !== "all") ? <button className="fpa-btn" onClick={() => { setQuery(""); setFilter("all"); }}>Show all photos</button> : null}
+            {photos.length > 0 && (query || filter !== "all" || from || to) ? <button className="fpa-btn" onClick={() => { setQuery(""); setFilter("all"); if (from || to) router.replace("?"); }}>Show all photos</button> : null}
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "var(--space-3)" }}>
@@ -110,6 +131,7 @@ export default function LibraryView({ initialFilter = "all", heading = "Berbice,
         )}
       </section>
       <Uploader />
+      {newAlbum ? <AlbumDialog albums={albums} withPhotos={chosen.map((p) => p.id)} onClose={() => setNewAlbum(false)} onSaved={() => setPicked([])} /> : null}
     </>
   );
 }

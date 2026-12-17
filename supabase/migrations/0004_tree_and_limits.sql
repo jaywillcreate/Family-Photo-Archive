@@ -22,3 +22,9 @@ create index relationships_person on relationships (person_id);
 
 -- Tree changes reach everyone looking at the family's pages. Editing rights (write_people, write_rel) are in 0001.
 alter publication supabase_realtime add table people, relationships;
+
+-- Albums: editors and up change which photos are in any album; contributors only in albums they made. (0001 gave album_photos a read rule only.)
+create policy write_album_photos on album_photos for all
+  using (exists (select 1 from albums a where a.id = album_id and (my_role(a.family_id) in ('owner','admin','editor') or (my_role(a.family_id) = 'contributor' and a.created_by = my_member(a.family_id)))))
+  with check (exists (select 1 from albums a where a.id = album_id and (my_role(a.family_id) in ('owner','admin','editor') or (my_role(a.family_id) = 'contributor' and a.created_by = my_member(a.family_id)))));
+alter publication supabase_realtime add table albums, album_photos;

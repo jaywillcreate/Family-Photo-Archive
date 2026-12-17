@@ -5,6 +5,7 @@ import { Modal, useUi } from "@/components/ui/Feedback";
 import { TONES, initialsOf } from "@/lib/data/profile";
 import { STORY_LIMIT, descendants, emptyPerson, personDraft, personFields, savePerson, validatePerson, type PersonDraft, type PersonErrors } from "@/lib/data/tree";
 import type { Person } from "@/lib/data/types";
+import { canEditProfile } from "@/lib/permissions";
 import { useArchive } from "./ArchiveProvider";
 
 /** How a new relative starts out: as someone's child, partner or parent, or unattached. */
@@ -28,14 +29,17 @@ export default function PersonDialog({ person, start = {}, people, onClose, onSa
   const set = (patch: Partial<PersonDraft>) => { setDraft((d) => ({ ...d, ...patch })); setErrors((e) => { const n = { ...e }; for (const k of Object.keys(patch)) delete n[k as keyof PersonDraft]; return n; }); };
 
   const below = person ? descendants(people, person.id) : new Set<string>();
+  // Adding a parent for someone: that child and everyone below them cannot be this person's parent or partner.
+  if (start.parentOf) { below.add(start.parentOf.id); for (const id of descendants(people, start.parentOf.id)) below.add(id); }
+  const extraPartners = draft.otherPartners.split(",").filter(Boolean).map((id) => people.find((p) => p.id === id)?.name).filter(Boolean);
   const others = people.filter((p) => p.id !== person?.id).sort((a, b) => a.name.localeCompare(b.name));
-  const mayBeParent = others.filter((p) => !below.has(p.id) && p.id !== start.parentOf?.id);
+  const mayBeParent = others.filter((p) => !below.has(p.id));
   const linked = new Set(people.filter((p) => p.id !== person?.id && p.memberId).map((p) => p.memberId));
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (busy) return;
     if (!can("tree.edit")) { setFailure("Your role cannot change the family tree."); return; }
-    const found = validatePerson(draft, people, person?.id);
+    const found = validatePerson(draft, people, person?.id, undefined, start.parentOf?.id);
     setErrors(found); setFailure(undefined);
     const firstBad = Object.keys(found)[0];
     if (firstBad) { (form.current?.querySelector(`[name="${firstBad}"]`) as HTMLElement | null)?.focus(); return; }
@@ -45,7 +49,12 @@ export default function PersonDialog({ person, start = {}, people, onClose, onSa
       await store.putPeople(savePerson(people, id, fields, start.parentOf?.id));
       // Photos name people by name, so a new name follows them onto the photos they are in.
       if (person && fields.name !== person.name) {
-        for (const p of await store.listPhotos()) if (p.people.includes(person.name)) await store.updatePhoto(p.id, { people: p.people.map((n) => (n === person.name ? fields.name : n)) });
+        await store.renameInPhotos(person.name, fields.name);
+      }
+      // A relative linked to a profile is the same person: keep the profile's name, year and place in step when this role may edit it.
+      const profile = fields.memberId ? members.find((m) => m.id === fields.memberId) : undefined;
+      if (profile && canEditProfile(me, profile) && (profile.name !== fields.name || (fields.born && profile.born !== fields.born) || (fields.livesIn && profile.livesIn !== fields.livesIn))) {
+        await store.updateMember(profile.id, { name: fields.name, ...(fields.born ? { born: fields.born } : {}), ...(fields.livesIn ? { livesIn: fields.livesIn } : {}) });
       }
       await store.log(me.id, person ? "updated the family tree entry for" : "added to the family tree:", fields.name);
       ui.toast(person ? "Relative saved" : `${fields.name} was added to the tree`);
@@ -55,6 +64,8 @@ export default function PersonDialog({ person, start = {}, people, onClose, onSa
     } finally { setBusy(false); }
   }
 
+  const linkedProfile = person?.memberId ? members.find((m) => m.id === person.memberId) : undefined;
+  const nameLocked = !!linkedProfile && !canEditProfile(me, linkedProfile);
   const initials = draft.name.trim() ? initialsOf(draft.name) : "?";
   const error = (key: keyof PersonDraft) => errors[key] ? <span id={`rf-${key}-err`} className="fpa-hint fpa-hint--error"><Icon name="alert" className="fpa-icon--sm" />{errors[key]}</span> : null;
   const input = (key: keyof PersonDraft, label: string, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
@@ -84,7 +95,8 @@ export default function PersonDialog({ person, start = {}, people, onClose, onSa
       <form id="fpa-person-form" ref={form} className="fpa-dialog__body fpa-form" onSubmit={save} noValidate>
         {failure ? <div className="fpa-alert" data-tone="danger" role="alert" style={{ maxWidth: "none" }}><Icon name="alert" /><div><b>The relative was not saved</b>{failure}</div></div> : null}
         {start.parentOf ? <div className="fpa-alert" data-tone="info" style={{ maxWidth: "none" }}><Icon name="info" /><div>They will be added as a parent of {start.parentOf.name}.</div></div> : null}
-        {input("name", "Full name", { required: true, maxLength: 80, autoFocus: true })}
+        {input("name", "Full name", { required: true, maxLength: 80, autoFocus: !nameLocked, readOnly: nameLocked })}
+        {nameLocked ? <span className="fpa-hint" style={{ marginTop: "calc(var(--space-3) * -1)" }}>The name comes from {linkedProfile!.name.split(/\s+/)[0]}&apos;s profile. They, an Owner or an Admin can change it there.</span> : null}
         <div className="fpa-form__pair">
           {input("born", "Year of birth", { inputMode: "numeric", maxLength: 4, placeholder: "1931" })}
           {input("died", "Year of death", { inputMode: "numeric", maxLength: 4, placeholder: "Leave empty if living" })}
@@ -98,7 +110,8 @@ export default function PersonDialog({ person, start = {}, people, onClose, onSa
           {choose("parentB", "Second parent", mayBeParent, "Not entered")}
         </div>
         <div className="fpa-form__pair">
-          {choose("partner", "Partner", others.filter((p) => !below.has(p.id)), "None entered")}
+          <div>{choose("partner", "Partner", others.filter((p) => !below.has(p.id) && !draft.otherPartners.split(",").includes(p.id)), "None entered")}
+            {extraPartners.length ? <span className="fpa-hint" style={{ display: "block", marginTop: "var(--space-1)" }}>Also recorded as a partner of {extraPartners.join(" and ")}. That stays as it is.</span> : null}</div>
           <div className="fpa-field">
             <label htmlFor="rf-memberId">Their profile</label>
             <select id="rf-memberId" name="memberId" className="fpa-select" value={draft.memberId} onChange={(e) => set({ memberId: e.target.value })} aria-invalid={errors.memberId ? true : undefined} aria-describedby="rf-memberId-hint">

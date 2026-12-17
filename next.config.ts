@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The slideshow builder mock-up lived at its own address before slideshows became a live player.
+  async redirects() {
+    return [{ source: "/slideshows/:slug", destination: "/slideshows", permanent: false }];
+  },
   async headers() {
     return [
       {

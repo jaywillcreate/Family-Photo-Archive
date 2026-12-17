@@ -25,11 +25,13 @@ export type Person = {
   parentIds: string[]; partnerIds: string[];
 };
 export type NewPerson = Omit<Person, "id">;
+/** A set of photos with a title and a story. A photo can be in several albums; deleting an album never deletes photos. */
+export type Album = { id: string; title: string; story?: string; coverId?: string; photoIds: string[]; createdBy: string; createdAt: number };
 export type Comment = { id: string; photoId: string; authorId: string; body: string; createdAt: number };
 export type Activity = { id: string; actorId: string; verb: string; detail: string; photoId?: string; createdAt: number };
 export type Presence = { memberId: string; where: string; at: number };
 export type NewPhoto = Omit<Photo, "id" | "createdAt" | "favouriteBy" | "people" | "src">;
-export type ChangeTable = "photos" | "comments" | "activity" | "presence" | "members" | "people";
+export type ChangeTable = "photos" | "comments" | "activity" | "presence" | "members" | "people" | "albums";
 
 /**
  * Everything the screens need from a backend. Two adapters implement it:
@@ -51,6 +53,13 @@ export interface ArchiveStore {
   putPeople(people: Person[]): Promise<void>;
   /** Removes a relative and writes the records that pointed at them (`unlinkPerson`). */
   deletePerson(id: string, relinked: Person[]): Promise<void>;
+  listAlbums(): Promise<Album[]>;
+  /** Writes an album's title, story, cover and order. */
+  putAlbum(album: Album): Promise<void>;
+  deleteAlbum(id: string): Promise<void>;
+  /** Adds or removes photos without touching the rest, so several uploads finishing together cannot overwrite each other. */
+  addToAlbum(albumId: string, photoIds: string[]): Promise<void>;
+  removeFromAlbum(albumId: string, photoIds: string[]): Promise<void>;
   listPhotos(): Promise<Photo[]>;
   getPhoto(id: string): Promise<Photo | undefined>;
   findByHash(hash: string): Promise<Photo | undefined>;
@@ -58,6 +67,11 @@ export interface ArchiveStore {
   addPhoto(meta: NewPhoto, original: Blob, thumb: Blob, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<Photo>;
   updatePhoto(id: string, patch: Partial<Photo>): Promise<void>;
   deletePhoto(id: string): Promise<void>;
+  /**
+   * Replaces a person's name wherever photos name them, after a profile or a relative is renamed.
+   * A backend must allow this for the renamed person themselves, whatever their role's right to edit photos.
+   */
+  renameInPhotos(oldName: string, newName: string): Promise<void>;
   photoUrl(photo: Photo, size: "thumb" | "full"): Promise<string>;
   listComments(photoId: string): Promise<Comment[]>;
   addComment(photoId: string, authorId: string, body: string): Promise<void>;

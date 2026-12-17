@@ -17,10 +17,17 @@
 - In local mode profiles live in IndexedDB (`members` store) beside the photos. The database moved from version 1 to 2 for this; role changes saved by the earlier build are carried over.
 - Removing a profile never deletes photos or comments. Their author shows as a former member.
 
+## One archive, every page
+
+- Every page under `app/` is a thin wrapper around a client view in `components/archive/` that reads through `useLive`. `useLive` reloads whenever its tables change, in this tab or any other, so nothing on screen is a copy that can go stale.
+- Things that are the same in two places are stored once or written together. A profile and its relative in the tree are linked by `Person.memberId`; saving either writes the shared fields (name, year of birth, where they live) to the other, and the tree shows the profile's picture. Photos name people by name, so a rename rewrites the names on photos.
+- Albums hold photo ids, never copies. `addToAlbum` and `removeFromAlbum` change one album inside a single transaction, so several uploads finishing at once cannot overwrite each other. Deleting a photo takes it out of its albums in the same transaction; deleting an album leaves the photos.
+- The upload queue takes an optional album: on an album page a finished upload (or an exact copy the library already had) is added to that album as well as the library.
+
 ## Family tree
 
 - A relative is a `Person`: name, years, places, story, up to two parents, partners, and an optional link to a profile. `lib/data/tree.ts` holds every rule with no screen or storage in it: which row each person sits on (`generations`, `rows`), what a form may save (`validatePerson`), and which records one change touches (`savePerson`, `unlinkPerson`). A partnership is always written on both people.
-- The stores only read and write whole records (`listPeople`, `putPeople`, `deletePerson`). Local mode keeps them in the `people` store (database version 3); Supabase maps them onto `people` and `relationships`.
+- The stores only read and write whole records (`listPeople`, `putPeople`, `deletePerson`). Local mode keeps them in the `people` store (albums are in `albums`; the database is at version 4); Supabase maps them onto `people` and `relationships`.
 - The tree is laid out by the browser as rows of cards; the connecting lines are then measured from the cards and redrawn when the size changes.
 
 ## Feedback and failure
@@ -48,4 +55,4 @@
 
 ## Not built yet
 
-Sign-in and invitations (profiles are switched by hand until then), albums and folders as data, the slideshow builder, share links for guests, face boxes on photos, near-duplicate detection, server-made thumbnails for HEIC and TIFF, video transcoding, and email notices.
+Sign-in and invitations (profiles are switched by hand until then), saved slideshows with music, share links for guests, face boxes on photos, near-duplicate detection, server-made thumbnails for HEIC and TIFF, video transcoding, and email notices.

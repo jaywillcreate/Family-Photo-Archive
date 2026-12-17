@@ -6,7 +6,8 @@ import { MAX_LABEL } from "@/lib/upload/prepare";
 import { sizeLabel, space, type Space } from "@/lib/upload/space";
 import { useArchive, useQueue } from "./ArchiveProvider";
 
-export default function Uploader() {
+/** The drop box. On an album page, pass the album so new photos land in it as well as in the library. */
+export default function Uploader({ albumId, albumTitle }: { albumId?: string; albumTitle?: string } = {}) {
   const { store, queue, can } = useArchive();
   const ui = useUi();
   const items = useQueue();
@@ -34,10 +35,10 @@ export default function Uploader() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-      if (files.length) { e.preventDefault(); queue.add(files); ui.toast(`${files.length} pasted file${files.length === 1 ? "" : "s"} added to the uploads`); }
+      if (files.length) { e.preventDefault(); queue.add(files, albumId); ui.toast(`${files.length} pasted file${files.length === 1 ? "" : "s"} added to the uploads`); }
     };
     window.addEventListener("paste", paste); return () => window.removeEventListener("paste", paste);
-  }, [allowed, queue, ui]);
+  }, [allowed, queue, ui, albumId]);
 
   const low = room && room.free < 200 * 1024 ** 2;
   return (
@@ -45,15 +46,15 @@ export default function Uploader() {
       <div
         onDragOver={(e) => { if (allowed) { e.preventDefault(); setOver(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
-        onDrop={(e) => { e.preventDefault(); setOver(false); if (allowed && e.dataTransfer.files.length) queue.add(e.dataTransfer.files); }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); if (allowed && e.dataTransfer.files.length) queue.add(e.dataTransfer.files, albumId); }}
         style={{ border: `2px ${over ? "solid" : "dashed"} var(--on-sun)`, background: over ? "rgba(20,17,8,.08)" : "var(--sun)", padding: "var(--space-5)", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-5) var(--space-6)", transition: "background-color .12s ease" }}>
         <div style={{ flex: "999 1 340px", minWidth: 0 }}>
-          <div className="fpa-overline" style={{ color: "var(--on-sun)" }}>Uploading to this folder</div>
+          <div className="fpa-overline" style={{ color: "var(--on-sun)" }}>{albumTitle ? `Uploading to "${albumTitle}" and the library` : "Uploading to the library"}</div>
           <h2 className="fpa-shout" style={{ margin: "var(--space-2) 0 0", fontSize: "clamp(32px, 4.6cqi, 60px)", lineHeight: 0.95, letterSpacing: "-0.04em" }}>{over ? "Let go to add them" : "Drop photos here"}</h2>
           <p style={{ margin: "var(--space-3) 0 var(--space-4)", maxWidth: 460, fontWeight: 400 }}>
             {allowed ? `JPEG, PNG, HEIC, TIFF and video, up to ${MAX_LABEL} each. Drop, choose or paste them. Originals are kept untouched, and exact copies are skipped.` : "Your role can look at photos but not add them. Ask an Owner or Admin for Contributor access."}
           </p>
-          <input ref={input} id="fpa-files" type="file" multiple accept="image/*,video/*" className="fpa-sr" disabled={!allowed} onChange={(e) => { if (e.target.files) queue.add(e.target.files); e.target.value = ""; }} />
+          <input ref={input} id="fpa-files" type="file" multiple accept="image/*,video/*" className="fpa-sr" disabled={!allowed} onChange={(e) => { if (e.target.files) queue.add(e.target.files, albumId); e.target.value = ""; }} />
           <div className="fpa-row">
             <button className="fpa-btn fpa-btn--ink" disabled={!allowed} onClick={() => input.current?.click()}><Icon name="photo" />Choose photos</button>
             {failed.length > 0 ? <button className="fpa-btn" onClick={() => queue.retryFailed()}><Icon name="restore" />Try {failed.length} again</button> : null}
@@ -76,7 +77,7 @@ export default function Uploader() {
             {items.map((i) => {
               const busy = i.state === "uploading" || i.state === "preparing" || i.state === "waiting";
               const pct = i.bytes ? Math.round((i.sent / i.bytes) * 100) : 0;
-              const line = { waiting: "Waiting", preparing: "Checking for copies", uploading: `${sizeLabel(i.sent)} of ${sizeLabel(i.bytes)}`, done: "Added to this folder", duplicate: i.message, failed: i.message, cancelled: "Cancelled" }[i.state];
+              const line = { waiting: "Waiting", preparing: "Checking for copies", uploading: `${sizeLabel(i.sent)} of ${sizeLabel(i.bytes)}`, done: i.albumId ? "Added to the album and the library" : "Added to the library", duplicate: i.message, failed: i.message, cancelled: "Cancelled" }[i.state];
               return (
                 <li key={i.id} className="fpa-upload" data-state={i.state === "done" ? "done" : i.state === "failed" ? "error" : "uploading"}>
                   <div className="fpa-ph" data-tone={i.state === "failed" ? "hibiscus" : "stage"} style={{ display: "grid" }}><Icon name={i.state === "done" ? "check" : i.state === "failed" ? "alert" : i.state === "duplicate" ? "album" : "photo"} /></div>

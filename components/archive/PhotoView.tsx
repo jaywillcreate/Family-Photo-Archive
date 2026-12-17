@@ -18,9 +18,21 @@ export default function PhotoView({ id }: { id: string }) {
   const [body, setBody] = useState("");
   useEffect(() => { if (photo && !editing) setDraft({ title: photo.title, place: photo.place ?? "", year: photo.takenYear ? String(photo.takenYear) : "", story: photo.story ?? "" }); }, [photo, editing]);
 
+  const albums = useLive((s) => s.listAlbums(), ["albums"]) ?? [];
+  const everyPhoto = useLive((s) => s.listPhotos(), ["photos"]) ?? [];
   const tree = useLive((s) => s.listPeople(), ["people"]);
   // Everyone who can be named: the relatives in the tree, everyone with a profile, and anyone already named here.
   const names = useMemo(() => [...new Set([...(tree ?? []).map((p) => p.name), ...members.map((m) => m.name), ...(photo?.people ?? [])])], [tree, members, photo]);
+
+  // Left and right arrows step through the library in the order it was added.
+  const pos = everyPhoto.findIndex((p) => p.id === id), newer = pos > 0 ? everyPhoto[pos - 1] : undefined, older = pos >= 0 ? everyPhoto[pos + 1] : undefined;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement; if (editing || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || document.querySelector("dialog[open]")) return;
+      if (e.key === "ArrowLeft" && newer) router.push("/photos/" + newer.id); else if (e.key === "ArrowRight" && older) router.push("/photos/" + older.id);
+    };
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
+  }, [newer, older, editing, router]);
 
   if (photo === undefined) return <main id="main" role="status" aria-label="Opening the photo" style={{ padding: "var(--space-6) var(--gutter)", flex: 1 }}><div className="fpa-skel" style={{ height: 420 }} /></main>;
   if (photo === null) return (
@@ -61,6 +73,10 @@ export default function PhotoView({ id }: { id: string }) {
     const a = document.createElement("a"); a.href = href; a.download = photo.title; a.click();
   }, "The download did not start");
   const uploader = members.find((m) => m.id === photo.uploadedBy);
+  const inAlbums = albums.filter((a) => a.photoIds.includes(id));
+  const mayOrganise = (a: { createdBy: string }) => me.role === "owner" || me.role === "admin" || me.role === "editor" || (me.role === "contributor" && a.createdBy === me.id);
+  const addable = albums.filter((a) => !a.photoIds.includes(id) && mayOrganise(a));
+  const intoAlbum = (albumId: string) => ui.run(async () => { await store.addToAlbum(albumId, [id]); ui.toast(`Added to "${albums.find((a) => a.id === albumId)?.title}"`); }, "The photo was not added");
 
   return (
     <main id="main" style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -69,7 +85,13 @@ export default function PhotoView({ id }: { id: string }) {
           <div style={{ width: "100%", maxWidth: 820, transform: "rotate(-1deg)", boxShadow: "16px 16px 0 var(--sun)" }}><PhotoImage photo={photo} size="full" style={{ objectFit: "contain", aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : "4 / 3", maxHeight: "70vh" }} /></div>
         </div>
         <aside className="fpa-pat fpa-pat--louvre fpa-pat--on-color" style={{ flex: "1 1 320px", minWidth: 0, backgroundColor: "var(--sun)", color: "var(--on-sun)", padding: "var(--space-6)", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <Link href="/portal/library" style={{ color: "var(--on-sun)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="arrow-left" className="fpa-icon--sm" />Library</Link>
+          <div className="fpa-row">
+            <Link href="/portal/library" style={{ color: "var(--on-sun)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="arrow-left" className="fpa-icon--sm" />Library</Link>
+            <span className="fpa-spacer" />
+            {newer ? <Link className="fpa-btn fpa-btn--icon fpa-btn--sm" href={"/photos/" + newer.id} aria-label={"Newer photo, " + newer.title} title="Newer (left arrow)"><Icon name="arrow-left" /></Link> : null}
+            {pos >= 0 ? <span style={{ fontSize: 13, fontWeight: 400 }}>{pos + 1} of {everyPhoto.length}</span> : null}
+            {older ? <Link className="fpa-btn fpa-btn--icon fpa-btn--sm" href={"/photos/" + older.id} aria-label={"Older photo, " + older.title} title="Older (right arrow)"><Icon name="arrow-right" /></Link> : null}
+          </div>
           {editing ? (
             <form onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
               <div className="fpa-field"><label htmlFor="pt">Title</label><input id="pt" className="fpa-input" maxLength={120} autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></div>
@@ -87,7 +109,7 @@ export default function PhotoView({ id }: { id: string }) {
               {photo.story ? <blockquote style={{ margin: 0, fontSize: 19, lineHeight: "30px", fontWeight: 400 }}>{photo.story}</blockquote> : <p style={{ margin: 0 }}>Nobody has told this photo&apos;s story yet.</p>}
               <div className="fpa-row">
                 {editable ? <button className="fpa-btn fpa-btn--ink" onClick={() => setEditing(true)}><Icon name="edit" />Edit details</button> : null}
-                <button className="fpa-btn" aria-pressed={mine} onClick={favourite}><Icon name="star" />{mine ? "Favourited" : "Favourite"}</button>
+                <button className="fpa-btn" aria-pressed={mine} onClick={favourite}><Icon name="star" />{mine ? "Favourited" : "Favourite"}{photo.favouriteBy.length > (mine ? 1 : 0) ? <span className="fpa-badge">{photo.favouriteBy.length}</span> : null}</button>
                 {can("photos.download") ? <button className="fpa-btn" onClick={download}><Icon name="download" />Original</button> : null}
                 {can("photos.delete", photo) ? <button className="fpa-btn fpa-btn--ghost" onClick={removePhoto}><Icon name="trash" />Delete</button> : null}
               </div>
@@ -102,6 +124,13 @@ export default function PhotoView({ id }: { id: string }) {
           <div className="fpa-overline">In this photo</div>
           <div className="fpa-row">{(editable ? names : photo.people).map((n) => <button key={n} className="fpa-chip" aria-pressed={photo.people.includes(n)} disabled={!editable} onClick={() => tag(n)}><Icon name="person" className="fpa-icon--sm" />{n}</button>)}</div>
           {!editable && photo.people.length === 0 ? <p style={{ margin: 0 }}>Nobody is named yet.</p> : null}
+          {editable ? <p className="fpa-hint" style={{ margin: 0 }}>Choose a name to add or remove it. Missing someone? <Link href="/tree">Add them to the family tree</Link> first.</p> : null}
+          <div className="fpa-overline" style={{ marginTop: "var(--space-4)" }}>In albums</div>
+          <div className="fpa-row">
+            {inAlbums.map((a) => <Link key={a.id} className="fpa-chip" href={"/albums/" + a.id} style={{ textDecoration: "none" }}><Icon name="album" className="fpa-icon--sm" />{a.title}</Link>)}
+            {inAlbums.length === 0 ? <span className="fpa-muted">Not in an album yet.</span> : null}
+            {addable.length ? <><label className="fpa-sr" htmlFor="ph-album">Add this photo to an album</label><select id="ph-album" className="fpa-select" style={{ width: "auto", height: 36, fontSize: 14 }} value="" onChange={(e) => { if (e.target.value) void intoAlbum(e.target.value); }}><option value="">Add to an album</option>{addable.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</select></> : null}
+          </div>
         </div>
         <div className="fpa-fret" style={{ flex: "1 1 360px", minWidth: 0, background: "var(--surface-raised)", border: "1px solid var(--line)", padding: "var(--space-6) var(--space-5) var(--space-5)", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
           <div className="fpa-overline"><Icon name="comment" className="fpa-icon--sm" /> {comments.length} comment{comments.length === 1 ? "" : "s"}</div>

@@ -11,29 +11,35 @@ Next.js (App Router, TypeScript) front end built from the Family Photo Archive d
 
 ## What is here
 
-- `app/(site)/`: the family site. Home `/`, album, photo, family tree `/tree`, slideshow builder, your profile `/profile` and a relative's `/profile/<id>`.
+- `app/(site)/`: the family site. Home `/`, albums `/albums` and `/albums/<id>`, photo, family tree `/tree`, slideshows `/slideshows`, your profile `/profile` and a relative's `/profile/<id>`.
 - `app/portal/`: the content portal. Overview `/portal`, library, review queue, members and roles, activity log, settings.
 - `app/error.tsx`, `app/not-found.tsx`: what shows when a page crashes or does not exist.
 - `components/`: `SiteNav`, `PortalShell`, `Icon` (the 69 icons). `components/archive/`: the live screens, the profile dialog and the account menu. `components/ui/Feedback.tsx`: dialogs, confirmations, toasts and the theme.
 - `styles/`: `tokens.css` and `components.css` come from the design system; edit them there and copy across. `app.css` holds the pieces the live screens added (dialog, toasts, account menu, profile form). Fold it into the design system when that is next revised.
 - `lib/data/`: the data interface and its two backends, plus `profile.ts` and `tree.ts` (the profile form's and the family tree's rules, with tests). `lib/upload/`: the upload queue and file preparation.
 - `lib/permissions.ts`: the six roles and what each can do (`can`, `grant`, `canAssignRole`, `canEditProfile`, `canRemoveProfile`), with tests.
-- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links. `0003_profiles.sql` adds the profile fields and rules; `0004_tree_and_limits.sql` the tree's constraints and the 5 GB upload limit.
+- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links. `0003_profiles.sql` adds the profile fields and rules; `0004_tree_and_limits.sql` the tree's constraints, album photo rules and the 5 GB upload limit; `0005_rename_in_photos.sql` lets a renamed person's name follow them onto photos.
 - `public/pictures/`: placeholder illustrations.
 
 ## Status
 
 Working now, with no account, in one browser (see `docs/ARCHITECTURE.md`):
 
+- **Everything is live.** Every page reads the same archive, so an upload, a profile change or a new relative shows up on the home page, the albums, the tree, the portal and in other open tabs without a reload. No page is a mock-up any more.
+- **Home** `/`: newest photos, live counts, a timeline by year that opens a decade in the library, the albums, and the family by generation.
+- **Albums** `/albums`, `/albums/<id>`: start, rename and delete albums; add photos from the library, by upload on the album page, or from a selection in the library; take photos out, choose the cover, filter by person, favourites or nobody named. A photo can be in several albums, and deleting an album never deletes photos. Editors and up change any album; a Contributor only their own.
+- **Slideshows** `/slideshows`: plays an album, your favourites or every photo, with captions, order, timing, full screen and keyboard control.
+- **Portal overview** `/portal`: what is waiting for review, recent activity (or your own uploads), live figures, a short getting-started list for each person, and the archive by year.
 - **Profiles**: add a profile, edit it (name, picture, branch, where you live, year of birth, a few words, colour, email) and remove it. Open the avatar in the header for your own; `/portal/members` lists everyone.
   - Everyone edits their own profile. An Owner or Admin also edits the profiles of roles below their own.
   - An Owner or Admin picks the role of a profile they add. Anyone else can add a profile too while there is no sign-in; it starts as a Viewer.
   - Anyone can remove their own profile, and an Owner or Admin can remove roles below theirs. The last Owner can never be removed.
+  - A profile and the same person in the family tree stay in step: name, year of birth, where they live and picture. A new profile links itself to a relative of the same name.
   - A removed person's photos and comments stay, shown as from a former member. Renaming a profile renames them on the photos they are named in.
 - **Family tree** `/tree`: drawn from data, with lines measured from the cards so it holds at any width. Owners, Admins and Editors add a relative (or a child, partner or parent of the selected one), edit and remove them; everyone else can read it. The form refuses loops, a parent younger than their child, and a third parent. Tree and list views, search, each relative's story, kin and photos, and a link to their profile.
 - **Profile page** `/profile`, `/profile/<id>`: live counts, photos of the person, their uploads, their favourites, and what their role can do.
-- **Library** `/portal/library`: drag-and-drop, chosen or pasted uploads up to 5 GB each, with a queue, overall progress, cancel and retry; free space shown and checked before a file is stored; duplicate detection; search, filters and sorting; select several (or all) to favourite, mark reviewed or delete.
-- **Photo page** `/photos/<id>`: edit title, place, year and story; name the people in it (everyone in the family tree and everyone with a profile); favourite; download the original; delete; live comments, which their author or a manager can delete.
+- **Library** `/portal/library`: drag-and-drop, chosen or pasted uploads up to 5 GB each, with a queue, overall progress, cancel and retry; free space shown and checked before a file is stored; duplicate detection; search, filters (including nobody named, and a range of years) and sorting; select several (or all) to favourite, mark reviewed, add to an album or delete.
+- **Photo page** `/photos/<id>`: step to the next and previous photo (arrow keys work); edit title, place, year and story; see and choose its albums; name the people in it (everyone in the family tree and everyone with a profile); favourite; download the original; delete; live comments, which their author or a manager can delete.
 - **Review queue** `/portal/review`: the photos still waiting for names and dates. The sidebar badge is the live count.
 - **Members and roles** `/portal/members`: find, add, edit and remove profiles; change a relative's role (only downward from your own), with the permissions table drawn from `lib/permissions.ts`.
 - **Activity log** `/portal/activity`, for Owner and Admin, including profile changes.
@@ -42,9 +48,7 @@ Working now, with no account, in one browser (see `docs/ARCHITECTURE.md`):
 - **Live updates and presence** between open tabs.
 - **When things go wrong**: a failed save says so instead of failing silently, anything that cannot be undone asks first, a crashed page offers a retry, and blocked browser storage is explained.
 
-Still static (designed, not wired): home, album, slideshow builder and the portal overview's figures. Their links work; their filters, year bars and editing buttons do nothing yet, because albums and slideshows are not data yet.
-
-Not done: sign-in, and the shared Supabase backend has not been run against a live project. Until sign-in exists, "Switch profile" in the account menu stands in for it, so the role rules guide the screens but do not stop a determined person in local mode.
+Not done: sign-in, guest share links, voice recordings, and face boxes on photos. The shared Supabase backend has not been run against a live project. Until sign-in exists, "Switch profile" in the account menu stands in for it, so the role rules guide the screens but do not stop a determined person in local mode.
 
 ## Deploy on Vercel
 
@@ -59,6 +63,6 @@ Photos never pass through Vercel's functions (they go from the browser to storag
 
 ## Next steps
 
-1. Create a Supabase project, run the four migrations in order, and set the three values in `.env.local` (see `.env.example`).
+1. Create a Supabase project, run the five migrations in order, and set the three values in `.env.local` (see `.env.example`).
 2. Add sign-in and invitations; replace "Switch profile" with the signed-in member, and link `members.user_id` so the profile rules in `0003_profiles.sql` apply.
-3. Albums and folders as data, then the tree editor, slideshow builder and guest share links.
+3. Guest share links for albums and slideshows, saved slideshows with music, and face boxes on photos.

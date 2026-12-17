@@ -7,9 +7,9 @@ import AccountMenu from "./archive/AccountMenu";
 
 const LINKS = [
   { href: "/", label: "Home", match: (p: string) => p === "/" },
-  { href: "/albums/berbice-before-we-left", label: "Albums", match: (p: string) => p.startsWith("/albums") || p.startsWith("/photos") },
+  { href: "/albums", label: "Albums", match: (p: string) => p.startsWith("/albums") || p.startsWith("/photos") },
   { href: "/tree", label: "Family tree", match: (p: string) => p.startsWith("/tree") || p.startsWith("/profile") },
-  { href: "/slideshows/nanis-90-years", label: "Slideshows", match: (p: string) => p.startsWith("/slideshows") },
+  { href: "/slideshows", label: "Slideshows", match: (p: string) => p.startsWith("/slideshows") },
   { href: "/portal", label: "Portal", match: (p: string) => p.startsWith("/portal") },
 ];
 
