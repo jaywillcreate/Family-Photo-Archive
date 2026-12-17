@@ -46,8 +46,9 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     { href: "/portal", icon: "grid", label: "Overview", tab: true },
     { href: "/portal/library", icon: "photo", label: "Library", tab: true },
     { href: "/portal/review", icon: "scan", label: "Review queue", short: "Review", badge: waiting ? String(waiting) : undefined, tab: true },
+    { href: "/albums", icon: "album", label: "Albums" },
     { href: "/tree", icon: "tree", label: "Family tree" },
-    { href: "/slideshows/nanis-90-years", icon: "slideshow", label: "Slideshows" },
+    { href: "/slideshows", icon: "slideshow", label: "Slideshows" },
   ];
   return (
     <div className="fpa-app">

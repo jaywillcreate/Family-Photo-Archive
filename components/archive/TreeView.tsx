@@ -5,17 +5,21 @@ import Icon from "@/components/Icon";
 import { useUi } from "@/components/ui/Feedback";
 import { initialsOf } from "@/lib/data/profile";
 import { byId, generationLabel, generations, kin, rows as treeRows, unlinkPerson, years } from "@/lib/data/tree";
-import type { Person } from "@/lib/data/types";
-import { PhotoImage, useArchive, useLive } from "./ArchiveProvider";
+import type { Member, Person } from "@/lib/data/types";
+import { Avatar, PhotoImage, useArchive, useLive } from "./ArchiveProvider";
 import PersonDialog, { type PersonStart } from "./PersonDialog";
 
 type Line = { d: string; union?: boolean };
 const first = (p: Person) => p.name.split(/\s+/)[0];
 
-function Kin({ person, selected, you, dim, onSelect }: { person: Person; selected: boolean; you: boolean; dim: boolean; onSelect: () => void }) {
+/** A relative's picture: their profile's, when they have a profile with one, otherwise their initials. */
+function Face({ person, profile, size }: { person: Person; profile?: Member; size?: "sm" | "lg" }) {
+  return profile ? <Avatar member={{ ...profile, name: person.name }} size={size} /> : <span className={"fpa-avatar" + (size ? " fpa-avatar--" + size : "")} data-tone={person.tone || undefined}>{initialsOf(person.name)}</span>;
+}
+function Kin({ person, profile, selected, you, dim, onSelect }: { person: Person; profile?: Member; selected: boolean; you: boolean; dim: boolean; onSelect: () => void }) {
   return (
     <button className="fpa-kin" data-kin={person.id} data-you={you ? "true" : undefined} aria-current={selected ? "true" : undefined} onClick={onSelect} style={{ flex: "none", opacity: dim ? 0.3 : 1 }} title={person.name}>
-      <span className="fpa-avatar" data-tone={person.tone || undefined}>{initialsOf(person.name)}</span>
+      <Face person={person} profile={profile} />
       <span className="fpa-kin__text"><span className="fpa-kin__name">{person.name}</span><span className="fpa-kin__years">{person.died ? <Icon name="flame" className="fpa-icon--sm" /> : null}{years(person)}{you ? " · You" : ""}</span></span>
     </button>
   );
@@ -89,8 +93,9 @@ export default function TreeView() {
   const sel = selected ? kin(people, selected.id) : null;
   const selPhotos = selected ? photos.filter((p) => p.people.includes(selected.name)) : [];
   const selMember = selected?.memberId ? members.find((m) => m.id === selected.memberId) : undefined;
+  const profileOf = (p: Person) => (p.memberId ? members.find((m) => m.id === p.memberId) : undefined);
   const offset = (i: number) => (mine ? i - (gen.get(mine.id) ?? 0) : undefined);
-  const Pill = ({ p }: { p: Person }) => <button className="fpa-pill" style={{ font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }} onClick={() => setPicked(p.id)}><span className="fpa-avatar fpa-avatar--sm" data-tone={p.tone || undefined}>{initialsOf(p.name)}</span>{p.name}</button>;
+  const Pill = ({ p }: { p: Person }) => <button className="fpa-pill" style={{ font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }} onClick={() => setPicked(p.id)}><Face person={p} profile={profileOf(p)} size="sm" />{p.name}</button>;
 
   return (
     <main id="main" style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -128,7 +133,7 @@ export default function TreeView() {
               {grid.map((row, i) => (
                 <div key={i} className="fpa-tree__row">
                   <div className="fpa-tree__gen"><span className="fpa-tree__n">{String(i + 1).padStart(2, "0")}</span><span className="fpa-kin-gen">{generationLabel(offset(i), i)}</span></div>
-                  <div className="fpa-tree__people">{row.map((p) => <Kin key={p.id} person={p} selected={selected?.id === p.id} you={p.id === mine?.id} dim={!matches(p)} onSelect={() => setPicked(p.id)} />)}</div>
+                  <div className="fpa-tree__people">{row.map((p) => <Kin key={p.id} person={p} profile={profileOf(p)} selected={selected?.id === p.id} you={p.id === mine?.id} dim={!matches(p)} onSelect={() => setPicked(p.id)} />)}</div>
                 </div>
               ))}
             </div>
@@ -147,7 +152,7 @@ export default function TreeView() {
                 <thead><tr><th>Relative</th><th>Years</th><th>Born in</th><th>Parents</th><th><span className="fpa-sr">Actions</span></th></tr></thead>
                 <tbody>{[...found].sort((a, b) => a.name.localeCompare(b.name)).map((p) => { const k = kin(people, p.id); return (
                   <tr key={p.id} aria-selected={selected?.id === p.id}>
-                    <td><div className="fpa-table__who"><span className="fpa-avatar" data-tone={p.tone || undefined}>{initialsOf(p.name)}</span><span><button onClick={() => setPicked(p.id)} style={{ border: 0, background: "none", padding: 0, font: "inherit", fontWeight: 600, color: "inherit", textDecoration: "underline", cursor: "pointer", textAlign: "left" }}>{p.name}</button><small>{generationLabel(offset(gen.get(p.id) ?? 0), gen.get(p.id) ?? 0)}</small></span></div></td>
+                    <td><div className="fpa-table__who"><Face person={p} profile={profileOf(p)} /><span><button onClick={() => setPicked(p.id)} style={{ border: 0, background: "none", padding: 0, font: "inherit", fontWeight: 600, color: "inherit", textDecoration: "underline", cursor: "pointer", textAlign: "left" }}>{p.name}</button><small>{generationLabel(offset(gen.get(p.id) ?? 0), gen.get(p.id) ?? 0)}</small></span></div></td>
                     <td>{years(p)}</td>
                     <td>{p.birthplace ?? <span className="fpa-muted">Not entered</span>}</td>
                     <td>{k.parents.length ? k.parents.map((x) => x.name).join(" and ") : <span className="fpa-muted">Not entered</span>}</td>
@@ -164,7 +169,7 @@ export default function TreeView() {
         <section aria-live="polite" style={{ display: "flex", flexWrap: "wrap", marginTop: "auto" }}>
           <div className="fpa-pat fpa-pat--rays fpa-pat--on-color" style={{ flex: "999 1 480px", minWidth: 0, backgroundColor: "var(--sun)", color: "var(--on-sun)", padding: "var(--space-6) var(--gutter) var(--space-7)", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
             <div className="fpa-row">
-              <span style={{ display: "inline-flex", borderRadius: "50%", boxShadow: "6px 6px 0 var(--stage)" }}><span className="fpa-avatar fpa-avatar--lg" data-tone={selected.tone || undefined}>{initialsOf(selected.name)}</span></span>
+              <span style={{ display: "inline-flex", borderRadius: "50%", boxShadow: "6px 6px 0 var(--stage)" }}><Face person={selected} profile={selMember} size="lg" /></span>
               <div><div className="fpa-overline" style={{ color: "var(--on-sun)" }}>{selected.died ? "In remembrance" : selected.id === mine?.id ? "You" : "Selected"}, {years(selected)}</div>
                 {sel.parents.length ? <div style={{ fontWeight: 400 }}>Child of {sel.parents.map(first).join(" and ")}</div> : null}</div>
             </div>

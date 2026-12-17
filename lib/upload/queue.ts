@@ -2,7 +2,7 @@ import type { ArchiveStore, Photo } from "../data/types.ts";
 import { ACCEPTED, MAX_BYTES, MAX_LABEL, exifYear, fingerprint, thumbnail, titleFromName } from "./prepare.ts";
 
 export type UploadState = "waiting" | "preparing" | "uploading" | "done" | "duplicate" | "failed" | "cancelled";
-export type UploadItem = { id: string; name: string; bytes: number; state: UploadState; sent: number; message?: string; photoId?: string };
+export type UploadItem = { id: string; name: string; bytes: number; state: UploadState; sent: number; message?: string; photoId?: string; albumId?: string };
 
 /**
  * Sends files a few at a time so a hundred scans do not open a hundred connections.
@@ -21,10 +21,11 @@ export class UploadQueue {
   subscribe(l: () => void) { this.listeners.add(l); return () => { this.listeners.delete(l); }; }
   private set(id: string, patch: Partial<UploadItem>) { this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i)); this.listeners.forEach((l) => l()); }
 
-  add(files: Iterable<File>) {
+  /** `albumId` puts each photo in that album as it finishes, including a copy the archive already had. */
+  add(files: Iterable<File>, albumId?: string) {
     for (const file of files) {
       const id = Math.random().toString(36).slice(2);
-      const item: UploadItem = { id, name: file.name, bytes: file.size, state: "waiting", sent: 0 };
+      const item: UploadItem = { id, name: file.name, bytes: file.size, state: "waiting", sent: 0, albumId };
       if (!ACCEPTED.includes(file.type) && !file.type.startsWith("video/")) { item.state = "failed"; item.message = "This file type is not supported. Use a photo or a video."; }
       else if (file.size === 0) { item.state = "failed"; item.message = "This file is empty"; }
       else if (file.size > MAX_BYTES) { item.state = "failed"; item.message = "Larger than " + MAX_LABEL; }
@@ -59,13 +60,18 @@ export class UploadQueue {
       if (this.inFlight.has(hash)) { this.files.delete(id); return this.set(id, { state: "duplicate", message: "The same photo is already in this batch" }); }
       this.inFlight.add(hash); held = hash;
       const twin = await this.store.findByHash(hash);
-      if (twin) { this.files.delete(id); return this.set(id, { state: "duplicate", message: `Already in the archive as "${twin.title}"`, photoId: twin.id }); }
+      const albumId = this.items.find((i) => i.id === id)?.albumId;
+      if (twin) {
+        if (albumId) await this.store.addToAlbum(albumId, [twin.id]).catch(() => {});
+        this.files.delete(id); return this.set(id, { state: "duplicate", message: `Already in the archive as "${twin.title}"${albumId ? ", now in this album" : ""}`, photoId: twin.id });
+      }
       const [{ thumb, width, height }, takenYear] = await Promise.all([thumbnail(file), exifYear(file)]);
       const { memberId, folder } = this.who();
       this.set(id, { state: "uploading" });
       const photo: Photo = await this.store.addPhoto(
         { title: titleFromName(file.name), takenYear, folder, uploadedBy: memberId, bytes: file.size, width, height, hash, needsReview: true },
         file, thumb, (sent) => this.set(id, { sent }), abort.signal);
+      if (albumId) await this.store.addToAlbum(albumId, [photo.id]).catch(() => {});
       await this.store.log(memberId, "uploaded", photo.title, photo.id);
       this.files.delete(id); this.set(id, { state: "done", sent: file.size, photoId: photo.id });
     } catch (e) {

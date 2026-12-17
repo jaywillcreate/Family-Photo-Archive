@@ -1,6 +1,6 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
+import type { Activity, Album, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
 import { initialsOf } from "./profile.ts";
 
 const BUCKET = "photos";
@@ -45,6 +45,8 @@ export class SupabaseStore implements ArchiveStore {
       .on("postgres_changes", { event: "*", schema: "public", table: "photos", filter: `family_id=eq.${familyId}` }, emit("photos"))
       .on("postgres_changes", { event: "*", schema: "public", table: "comments", filter: `family_id=eq.${familyId}` }, emit("comments"))
       .on("postgres_changes", { event: "*", schema: "public", table: "members", filter: `family_id=eq.${familyId}` }, emit("members"))
+      .on("postgres_changes", { event: "*", schema: "public", table: "albums", filter: `family_id=eq.${familyId}` }, emit("albums"))
+      .on("postgres_changes", { event: "*", schema: "public", table: "album_photos" }, emit("albums"))
       .on("postgres_changes", { event: "*", schema: "public", table: "people", filter: `family_id=eq.${familyId}` }, emit("people"))
       .on("postgres_changes", { event: "*", schema: "public", table: "relationships", filter: `family_id=eq.${familyId}` }, emit("people"))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "activity", filter: `family_id=eq.${familyId}` }, emit("activity"))
@@ -107,6 +109,30 @@ export class SupabaseStore implements ArchiveStore {
   async deletePerson(id: string, relinked: Person[]) {
     const { error } = await this.client.from("people").delete().eq("id", id); if (error) throw error; // their relationship rows cascade
     await this.putPeople(relinked); this.changed("people");
+  }
+  async listAlbums(): Promise<Album[]> {
+    const { data, error } = await this.client.from("albums").select("id, title, story, cover_photo_id, created_by, created_at, album_photos(photo_id, position)").eq("family_id", this.familyId).order("created_at");
+    if (error) throw error;
+    return (data ?? []).map((a: Row) => ({
+      id: a.id, title: a.title, story: a.story ?? undefined, coverId: a.cover_photo_id ?? undefined, createdBy: a.created_by, createdAt: Date.parse(a.created_at),
+      photoIds: [...(a.album_photos ?? [])].sort((x: Row, y: Row) => x.position - y.position).map((x: Row) => x.photo_id),
+    }));
+  }
+  async putAlbum(album: Album) {
+    const up = await this.client.from("albums").upsert({ id: album.id, family_id: this.familyId, title: album.title, story: album.story ?? null, cover_photo_id: album.coverId ?? null, created_by: album.createdBy });
+    if (up.error) throw up.error;
+    const gone = await this.client.from("album_photos").delete().eq("album_id", album.id); if (gone.error) throw gone.error;
+    if (album.photoIds.length) { const add = await this.client.from("album_photos").insert(album.photoIds.map((photo_id, position) => ({ album_id: album.id, photo_id, position }))); if (add.error) throw add.error; }
+    this.changed("albums");
+  }
+  async deleteAlbum(id: string) { const { error } = await this.client.from("albums").delete().eq("id", id); if (error) throw error; this.changed("albums"); }
+  async addToAlbum(albumId: string, photoIds: string[]) {
+    const { count } = await this.client.from("album_photos").select("photo_id", { count: "exact", head: true }).eq("album_id", albumId);
+    const { error } = await this.client.from("album_photos").upsert(photoIds.map((photo_id, i) => ({ album_id: albumId, photo_id, position: (count ?? 0) + i })), { onConflict: "album_id,photo_id", ignoreDuplicates: true });
+    if (error) throw error; this.changed("albums");
+  }
+  async removeFromAlbum(albumId: string, photoIds: string[]) {
+    const { error } = await this.client.from("album_photos").delete().eq("album_id", albumId).in("photo_id", photoIds); if (error) throw error; this.changed("albums");
   }
   async listPhotos() {
     const { data, error } = await this.client.from("photos").select("*").eq("family_id", this.familyId).order("created_at", { ascending: false });

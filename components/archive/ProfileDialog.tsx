@@ -50,6 +50,9 @@ export function useRemoveProfile() {
     const next = members.find((m) => m.id !== target.id);
     const done = await ui.run(async () => {
       await store.removeMember(target.id);
+      // The relative stays in the family tree; only the link to the removed profile goes.
+      const twin = (await store.listPeople()).find((x) => x.memberId === target.id);
+      if (twin) await store.putPeople([{ ...twin, memberId: undefined }]);
       await store.log(me.id, self ? "removed their own profile," : "removed the profile of", target.name);
       return true;
     }, "The profile was not removed");
@@ -97,12 +100,18 @@ export default function ProfileDialog({ member, onClose, onSaved }: Props) {
         if (fields.name !== member.name) {
           for (const p of await store.listPhotos()) if (p.people.includes(member.name)) await store.updatePhoto(p.id, { people: p.people.map((n) => (n === member.name ? fields.name : n)) });
         }
+        // The same person in the family tree shows the same name, year and place.
+        const twin = (await store.listPeople()).find((x) => x.memberId === member.id);
+        if (twin) await store.putPeople([{ ...twin, name: fields.name, born: fields.born ?? twin.born, livesIn: fields.livesIn ?? twin.livesIn, tone: fields.tone ?? twin.tone }]);
         await store.log(me.id, member.id === me.id ? "updated their profile" : "updated the profile of", member.id === me.id ? "" : fields.name);
         ui.toast("Profile saved");
         onSaved?.({ ...member, ...fields, initials: initialsOf(fields.name) }, false);
       } else {
         const given: Role = offered.includes(role) ? role : "viewer";
         const created = await store.addMember({ ...fields, role: given });
+        // If the tree already has this person, by name, and nobody else claims them, link the two.
+        const twin = (await store.listPeople()).find((x) => !x.memberId && x.name.trim().toLowerCase() === created.name.trim().toLowerCase());
+        if (twin) await store.putPeople([{ ...twin, memberId: created.id }]);
         await store.log(me.id, "added a profile for", `${created.name} as ${cap(given)}`);
         ui.toast(`${created.name} was added as ${cap(given)}`);
         onSaved?.(created, true);

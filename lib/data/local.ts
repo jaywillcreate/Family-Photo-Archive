@@ -1,11 +1,11 @@
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
-import { MEMBERS, SEED_PEOPLE, SEED_PHOTOS } from "./seed.ts";
+import type { Activity, Album, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
+import { MEMBERS, SEED_ALBUMS, SEED_PEOPLE, SEED_PHOTOS } from "./seed.ts";
 import { initialsOf } from "./profile.ts";
 import { keepSafe, sizeLabel, spaceLeft } from "../upload/space.ts";
 
-const STORES = ["photos", "blobs", "comments", "activity", "members", "people", "meta"] as const;
+const STORES = ["photos", "blobs", "comments", "activity", "members", "people", "albums", "meta"] as const;
 type StoreName = (typeof STORES)[number];
-const DB_NAME = "fpa-archive", DB_VERSION = 3;
+const DB_NAME = "fpa-archive", DB_VERSION = 4;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -62,7 +62,8 @@ export class LocalStore implements ArchiveStore {
   /** Sample content goes in once. A flag, not an empty table, says so: deleting every photo must not bring the samples back. */
   private async seed() {
     const meta = await this.tx("meta");
-    const [photosDone, membersDone, peopleDone] = await Promise.all([done(meta.get("seeded:photos")), done(meta.get("seeded:members")), done(meta.get("seeded:people"))]);
+    const [photosDone, membersDone, peopleDone, albumsDone] = await Promise.all([done(meta.get("seeded:photos")), done(meta.get("seeded:members")), done(meta.get("seeded:people")), done(meta.get("seeded:albums"))]);
+    if (!albumsDone) await this.write(["albums", "meta"], (s) => { for (const a of SEED_ALBUMS) s("albums").put(a, a.id); s("meta").put(true, "seeded:albums"); });
     if (!peopleDone) await this.write(["people", "meta"], (s) => { for (const p of SEED_PEOPLE) s("people").put(p, p.id); s("meta").put(true, "seeded:people"); });
     if (!photosDone) {
       const had = await done((await this.tx("photos")).count());
@@ -114,6 +115,19 @@ export class LocalStore implements ArchiveStore {
   async putPeople(people: Person[]) { await this.seeded; await this.write(["people"], (s) => { for (const p of people) s("people").put(p, p.id); }); this.emit("people"); }
   async deletePerson(id: string, relinked: Person[]) { await this.write(["people"], (s) => { s("people").delete(id); for (const p of relinked) s("people").put(p, p.id); }); this.emit("people"); }
 
+  async listAlbums() { await this.seeded; return ((await done((await this.tx("albums")).getAll())) as Album[]).sort((a, b) => a.createdAt - b.createdAt); }
+  async putAlbum(album: Album) { await this.seeded; await this.write(["albums"], (s) => s("albums").put(album, album.id)); this.emit("albums"); }
+  async deleteAlbum(id: string) { await this.write(["albums"], (s) => s("albums").delete(id)); this.emit("albums"); }
+  /** Read and write inside one transaction, so two changes to the same album queue up instead of overwriting. */
+  private async editAlbum(albumId: string, change: (a: Album) => Album) {
+    let missing = false;
+    await this.write(["albums"], (s) => { const get = s("albums").get(albumId); get.onsuccess = () => { if (get.result) s("albums").put(change(get.result as Album), albumId); else missing = true; }; });
+    if (missing) throw new Error("That album no longer exists");
+    this.emit("albums");
+  }
+  addToAlbum(albumId: string, photoIds: string[]) { return this.editAlbum(albumId, (a) => ({ ...a, photoIds: [...a.photoIds, ...photoIds.filter((p) => !a.photoIds.includes(p))], coverId: a.coverId ?? photoIds[0] })); }
+  removeFromAlbum(albumId: string, photoIds: string[]) { return this.editAlbum(albumId, (a) => { const left = a.photoIds.filter((p) => !photoIds.includes(p)); return { ...a, photoIds: left, coverId: a.coverId && photoIds.includes(a.coverId) ? left[0] : a.coverId }; }); }
+
   async listPhotos() { await this.seeded; return (await done((await this.tx("photos")).getAll()) as Photo[]).sort((a, b) => b.createdAt - a.createdAt); }
   async getPhoto(id: string) { await this.seeded; return (await done((await this.tx("photos")).get(id))) as Photo | undefined; }
   async findByHash(hash: string) { return (await this.listPhotos()).find((p) => p.hash === hash); }
@@ -146,10 +160,13 @@ export class LocalStore implements ArchiveStore {
   }
   async deletePhoto(id: string) {
     const comments = ((await done((await this.tx("comments")).getAll())) as Comment[]).filter((c) => c.photoId === id);
-    await this.write(["photos", "blobs", "comments"], (s) => {
+    const albums = (await this.listAlbums()).filter((a) => a.photoIds.includes(id));
+    await this.write(["photos", "blobs", "comments", "albums"], (s) => {
       s("photos").delete(id); s("blobs").delete(id + ":full"); s("blobs").delete(id + ":thumb");
       for (const c of comments) s("comments").delete(c.id);
+      for (const a of albums) { const left = a.photoIds.filter((p) => p !== id); s("albums").put({ ...a, photoIds: left, coverId: a.coverId === id ? left[0] : a.coverId }, a.id); }
     });
+    if (albums.length) this.emit("albums");
     for (const size of ["full", "thumb"]) { const url = this.urls.get(id + ":" + size); if (url) { URL.revokeObjectURL(url); this.urls.delete(id + ":" + size); } }
     this.emit("photos"); if (comments.length) this.emit("comments");
   }
@@ -179,10 +196,10 @@ export class LocalStore implements ArchiveStore {
 
   /** Everything except the picture files, for a backup the person can keep. */
   async exportData() {
-    const [members, people, photos, comments, activity] = await Promise.all([
-      this.listMembers(), this.listPeople(), this.listPhotos(), done((await this.tx("comments")).getAll()) as Promise<Comment[]>, this.listActivity(10_000),
+    const [members, people, albums, photos, comments, activity] = await Promise.all([
+      this.listMembers(), this.listPeople(), this.listAlbums(), this.listPhotos(), done((await this.tx("comments")).getAll()) as Promise<Comment[]>, this.listActivity(10_000),
     ]);
-    return { exportedAt: new Date().toISOString(), members, people, photos, comments, activity };
+    return { exportedAt: new Date().toISOString(), members, people, albums, photos, comments, activity };
   }
   /** Clears this browser's copy and puts the sample content back. */
   async reset() {
@@ -192,6 +209,6 @@ export class LocalStore implements ArchiveStore {
     this.urls.clear(); this.presence.clear();
     try { localStorage.removeItem("fpa-roles"); } catch {}
     this.seeded = this.seed(); await this.seeded;
-    for (const t of ["members", "people", "photos", "comments", "activity"] as const) this.emit(t);
+    for (const t of ["members", "people", "albums", "photos", "comments", "activity"] as const) this.emit(t);
   }
 }

@@ -1,4 +1,4 @@
-import type { Member, Person, Photo } from "./types.ts";
+import type { Album, Member, Person, Photo } from "./types.ts";
 
 export const MEMBERS: Member[] = [
   { id: "nk", name: "Nalini Khan", initials: "NK", role: "owner", tone: "hibiscus", branch: "Khan, Toronto", livesIn: "Toronto", born: 1990, bio: "Keeper of the albums. I started scanning Nani's photos in 2024 so the cousins could all see them." },
@@ -34,4 +34,10 @@ export const SEED_PHOTOS: Photo[] = [
   p("falls", "Kaieteur", "Potaro River", 2016, "nk", ["Nalini Khan"]),
   p("shore", "Diwali evening", "Richmond Hill", 2004, "ik", ["Anjali Khan"]),
   p("portrait2", "Nana in uniform", "Georgetown", 1960, "dr", ["Hari Persaud"]),
+];
+
+/** Sample albums. The first keeps the address the site has always linked to. */
+export const SEED_ALBUMS: Album[] = [
+  { id: "berbice-before-we-left", title: "Berbice, before we left", story: "Nani kept every print in a biscuit tin under the bed. These are the ones from before we left.", coverId: "boat", photoIds: ["house", "portrait2", "boat", "portrait", "market", "family"], createdBy: "rp", createdAt: Date.UTC(2024, 2, 4) },
+  { id: "festivals-and-homecomings", title: "Festivals and homecomings", story: "Diwali in Richmond Hill, and the first trip back to see Kaieteur.", coverId: "shore", photoIds: ["shore", "falls"], createdBy: "nk", createdAt: Date.UTC(2024, 5, 9) },
 ];
