@@ -488,3 +488,64 @@ body{margin:0;background:var(--surface);color:var(--ink);font-family:var(--font-
 .fpa-bulk{padding:var(--space-2)}
 .fpa-bulk__count{flex:1 1 100%}
 }
+
+/* ===== Version 7: breathing room, touch targets and hover =====
+   Rule of thumb: an icon or avatar sits at least 10px from the edge of the box that holds it
+   (8px in the smallest badges), and anything you can press is at least 36px tall, 44px on phones. */
+.fpa-badge{gap:6px;padding:0 10px;height:24px}
+.fpa-badge .fpa-icon--sm{width:14px;height:14px}
+.fpa-tab .fpa-badge,.fpa-nav-item .fpa-badge{height:20px;padding:0 6px}
+.fpa-chip{height:36px;padding:0 14px;gap:8px}
+.fpa-seg{padding:4px}
+.fpa-seg button{padding:0 14px;gap:8px}
+.fpa-can{width:32px;height:32px}
+.fpa-can[data-can=own]{height:28px;padding:0 10px}
+.fpa-join{width:32px;height:32px}
+.fpa-search .fpa-icon{left:14px}
+.fpa-search .fpa-input{padding-left:46px}
+.fpa-tab{gap:10px;padding:14px 2px}
+.fpa-photo-card{padding:10px;gap:10px}
+.fpa-photo-card__foot{padding:0 2px 2px;gap:var(--space-2)}
+.fpa-photo-card__pick{top:18px;left:18px}
+.fpa-photo-card__meta{gap:6px}
+.fpa-kin{padding:0 14px;gap:10px}
+.fpa-upload{padding:12px var(--space-4);gap:14px}
+.fpa-bulk{padding:10px 10px 10px var(--space-4);gap:10px}
+.fpa-bulk button{padding:0 14px;gap:8px}
+.fpa-folder{padding:0 10px;gap:10px}
+.fpa-nav-item{padding:0 14px}
+.fpa-stat__label{gap:10px}
+.fpa-table__who{gap:14px}
+.fpa-feed li{padding:14px 0;gap:14px}
+.fpa-alert{padding:14px var(--space-4);gap:14px}
+.fpa-nav{padding:10px 12px 10px var(--space-5);gap:10px}
+.fpa-nav__link{padding:var(--space-2) 14px}
+.fpa-show__bar{padding:10px var(--space-4)}
+.fpa-facts dt,.fpa-overline .fpa-icon{margin-right:2px}
+.fpa-avatars>.fpa-avatar+.fpa-avatar{margin-left:-8px;box-shadow:0 0 0 2px var(--surface-raised)}
+.fpa-pchip{display:inline-flex;align-items:center;gap:10px;padding:6px var(--space-4) 6px 6px}
+/* Hover and press, in the poster language: a hard offset shadow, never a blur. */
+.fpa-stat,.fpa-photo-card,.fpa-rolecard,.fpa-kin,.fpa-btn,.fpa-chip,.fpa-spine{transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease}
+a.fpa-stat:hover,a.fpa-rolecard:hover{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--stage)}
+.fpa-photo-card:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--stage)}
+.fpa-photo-card[aria-selected=true],.fpa-photo-card[aria-selected=true]:hover{border-color:var(--stage);box-shadow:4px 4px 0 var(--sun),0 0 0 2px var(--stage)}
+button.fpa-kin:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--stage)}
+.fpa-btn:active,.fpa-chip:active{transform:translateY(1px)}
+.fpa-chip:hover{border-color:var(--stage)}
+.fpa-spine:hover{flex-grow:1.6}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--stage);outline-offset:2px;box-shadow:0 0 0 2px var(--sun)}
+@media (prefers-reduced-motion:reduce){.fpa-stat,.fpa-photo-card,.fpa-rolecard,.fpa-kin,.fpa-btn,.fpa-chip,.fpa-spine{transition:none}a.fpa-stat:hover,a.fpa-rolecard:hover,.fpa-photo-card:hover,button.fpa-kin:hover{transform:none}}
+@container fpa (max-width:1023px){
+.fpa-app>.fpa-side .fpa-nav-item .fpa-badge{height:18px;padding:0 4px}
+}
+@container fpa (max-width:639px){
+.fpa-chip,.fpa-seg button{height:40px}
+.fpa-btn{min-height:44px}
+.fpa-btn--sm{min-height:40px}
+.fpa-app>.fpa-side{padding:8px var(--space-2)}
+.fpa-app>.fpa-side .fpa-nav-item{height:56px;gap:4px;padding:6px 0}
+.fpa-nav{padding:10px 10px 10px var(--space-4)}
+.fpa-tab{padding:14px 2px}
+.fpa-photo-card{padding:8px}
+.fpa-photo-card__pick{top:14px;left:14px}
+}

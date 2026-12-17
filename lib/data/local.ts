@@ -49,7 +49,13 @@ export class LocalStore implements ArchiveStore {
     for (const l of this.listeners) l(table);
     if (broadcast) this.channel.postMessage({ table });
   }
-  async listMembers(): Promise<Member[]> { return MEMBERS; }
+  async listMembers(): Promise<Member[]> {
+    try { const saved = JSON.parse(localStorage.getItem("fpa-roles") ?? "{}"); return MEMBERS.map((m) => ({ ...m, role: saved[m.id] ?? m.role })); } catch { return MEMBERS; }
+  }
+  async setRole(memberId: string, role: Member["role"]) {
+    const saved = JSON.parse(localStorage.getItem("fpa-roles") ?? "{}"); saved[memberId] = role;
+    localStorage.setItem("fpa-roles", JSON.stringify(saved)); this.emit("members");
+  }
   async listPhotos() { await this.seeded; return (await done((await this.tx("photos")).getAll()) as Photo[]).sort((a, b) => b.createdAt - a.createdAt); }
   async getPhoto(id: string) { await this.seeded; return (await done((await this.tx("photos")).get(id))) as Photo | undefined; }
   async findByHash(hash: string) { return (await this.listPhotos()).find((p) => p.hash === hash); }

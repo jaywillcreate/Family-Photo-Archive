@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/Icon";
 import { Avatar, PhotoImage, useArchive, useLive, usePresence } from "./ArchiveProvider";
 import Uploader from "./Uploader";
@@ -8,14 +8,16 @@ import Uploader from "./Uploader";
 type Filter = "all" | "review" | "favourites" | "mine";
 type Sort = "newest" | "oldest" | "title";
 
-export default function LibraryView() {
+export default function LibraryView({ initialFilter = "all", heading = "Berbice, 1958 to 1971" }: { initialFilter?: Filter; heading?: string }) {
   const { store, me, members, can } = useArchive();
   const photos = useLive((s) => s.listPhotos(), ["photos"]) ?? [];
   const here = usePresence("library");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [sort, setSort] = useState<Sort>("newest");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  // A search typed into the site header arrives as ?q=
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get("q"); if (q) setQuery(q); }, []);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -48,7 +50,7 @@ export default function LibraryView() {
       <section className="fpa-pat fpa-pat--weave fpa-pat--on-dark" style={{ backgroundColor: "var(--stage)", color: "var(--on-stage)", display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "var(--space-5) var(--space-6)", padding: "var(--space-5) var(--gutter) var(--space-6)" }}>
         <div style={{ flex: "999 1 420px", minWidth: 0 }}>
           <div className="fpa-overline" style={{ color: "var(--on-stage)" }}>Library, {photos.length} photos{store.kind === "local" ? ", kept in this browser" : ""}</div>
-          <h1 className="fpa-shout" style={{ margin: "var(--space-2) 0 0", fontSize: "clamp(34px, 5.4cqi, 72px)", lineHeight: 0.95, letterSpacing: "-0.04em", color: "var(--sun)" }}>Berbice, 1958 to 1971</h1>
+          <h1 className="fpa-shout" style={{ margin: "var(--space-2) 0 0", fontSize: "clamp(34px, 5.4cqi, 72px)", lineHeight: 0.95, letterSpacing: "-0.04em", color: "var(--sun)" }}>{heading}</h1>
         </div>
         {here.length > 0 ? <div className="fpa-row" role="status"><span className="fpa-avatars">{here.map((m) => <Avatar key={m.id} member={m} />)}</span><span style={{ fontWeight: 400 }}>also here now</span></div> : null}
       </section>

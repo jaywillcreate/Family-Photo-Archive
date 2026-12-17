@@ -22,7 +22,8 @@ export function ArchiveProvider({ children }: { children: React.ReactNode }) {
         ? new (await import("@/lib/data/supabase")).SupabaseStore(url, key, family)
         : new (await import("@/lib/data/local")).LocalStore();
       if (!live) return;
-      setStore(s); s.listMembers().then((m) => live && m.length && setMembers(m)).catch(() => {});
+      const load = () => s.listMembers().then((m) => live && m.length && setMembers(m)).catch(() => {});
+      setStore(s); load(); s.subscribe((t) => { if (t === "members") load(); });
     })();
     try { const saved = localStorage.getItem("fpa-me"); if (saved) setMeId(saved); } catch {}
     return () => { live = false; };
