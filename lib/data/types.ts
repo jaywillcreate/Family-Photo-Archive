@@ -12,7 +12,7 @@ export type Comment = { id: string; photoId: string; authorId: string; body: str
 export type Activity = { id: string; actorId: string; verb: string; detail: string; photoId?: string; createdAt: number };
 export type Presence = { memberId: string; where: string; at: number };
 export type NewPhoto = Omit<Photo, "id" | "createdAt" | "favouriteBy" | "people" | "src">;
-export type ChangeTable = "photos" | "comments" | "activity" | "presence";
+export type ChangeTable = "photos" | "comments" | "activity" | "presence" | "members";
 
 /**
  * Everything the screens need from a backend. Two adapters implement it:
@@ -21,6 +21,8 @@ export type ChangeTable = "photos" | "comments" | "activity" | "presence";
 export interface ArchiveStore {
   readonly kind: "local" | "supabase";
   listMembers(): Promise<Member[]>;
+  /** Changes a member's role. The caller checks `canAssignRole` first; the database checks again. */
+  setRole(memberId: string, role: Member["role"]): Promise<void>;
   listPhotos(): Promise<Photo[]>;
   getPhoto(id: string): Promise<Photo | undefined>;
   findByHash(hash: string): Promise<Photo | undefined>;

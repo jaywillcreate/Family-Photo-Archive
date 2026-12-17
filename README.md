@@ -26,11 +26,14 @@ Working now, with no account, in one browser (see `docs/ARCHITECTURE.md`):
 
 - **Library** `/portal/library`: drag-and-drop uploads with a queue, progress and cancel; duplicate detection; search, filters and sorting; select several to favourite, mark reviewed or delete.
 - **Photo page** `/photos/<id>`: edit title, place, year and story; name the people in it; favourite; download the original; live comments.
+- **Review queue** `/portal/review`: the photos still waiting for names and dates.
+- **Members and roles** `/portal/members`: change a relative's role (only downward from your own), with the permissions table drawn from `lib/permissions.ts`.
 - **Activity log** `/portal/activity`, for Owner and Admin.
+- **Header**: search goes to the library, and the phone menu opens.
 - **Roles**: the "View as" menu in the portal switches between the five sample relatives so you can try each role.
 - **Live updates and presence** between open tabs.
 
-Still static (designed, not wired): home, album, family tree, slideshow builder, profile, portal overview, members and roles.
+Still static (designed, not wired): home, album, family tree, slideshow builder, profile and portal overview. Their links work; their buttons do nothing yet.
 
 Not done: sign-in, and the shared Supabase backend has not been run against a live project.
 

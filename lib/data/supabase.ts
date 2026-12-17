@@ -42,6 +42,10 @@ export class SupabaseStore implements ArchiveStore {
     if (error) throw error;
     return (data ?? []).map((m) => ({ id: m.id, name: m.display_name, role: m.role, branch: m.branch ?? undefined, initials: m.display_name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase() }));
   }
+  async setRole(memberId: string, role: Member["role"]) {
+    const { error } = await this.client.from("members").update({ role }).eq("id", memberId); if (error) throw error;
+    this.listeners.forEach((l) => l("members"));
+  }
   async listPhotos() {
     const { data, error } = await this.client.from("photos").select("*").eq("family_id", this.familyId).order("created_at", { ascending: false });
     if (error) throw error; return (data ?? []).map(toPhoto);
