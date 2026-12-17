@@ -18,11 +18,18 @@ export type Photo = {
   /** Set for pictures served as plain files (the seeded placeholders). Uploaded photos resolve through the store. */
   src?: string;
 };
+/** Someone in the family tree. Many relatives never have a profile; `memberId` links the ones who do. */
+export type Person = {
+  id: string; name: string; born?: number; died?: number; birthplace?: string; livesIn?: string; story?: string; tone?: string; memberId?: string;
+  /** Up to two. A partnership is recorded on both people. */
+  parentIds: string[]; partnerIds: string[];
+};
+export type NewPerson = Omit<Person, "id">;
 export type Comment = { id: string; photoId: string; authorId: string; body: string; createdAt: number };
 export type Activity = { id: string; actorId: string; verb: string; detail: string; photoId?: string; createdAt: number };
 export type Presence = { memberId: string; where: string; at: number };
 export type NewPhoto = Omit<Photo, "id" | "createdAt" | "favouriteBy" | "people" | "src">;
-export type ChangeTable = "photos" | "comments" | "activity" | "presence" | "members";
+export type ChangeTable = "photos" | "comments" | "activity" | "presence" | "members" | "people";
 
 /**
  * Everything the screens need from a backend. Two adapters implement it:
@@ -39,6 +46,11 @@ export interface ArchiveStore {
   updateMember(memberId: string, patch: MemberPatch): Promise<void>;
   /** Removes a profile. Their photos and comments stay in the archive, shown as from a former member. */
   removeMember(memberId: string): Promise<void>;
+  listPeople(): Promise<Person[]>;
+  /** Writes whole relative records, new or changed, together: `savePerson` in lib/data/tree.ts works out which. */
+  putPeople(people: Person[]): Promise<void>;
+  /** Removes a relative and writes the records that pointed at them (`unlinkPerson`). */
+  deletePerson(id: string, relinked: Person[]): Promise<void>;
   listPhotos(): Promise<Photo[]>;
   getPhoto(id: string): Promise<Photo | undefined>;
   findByHash(hash: string): Promise<Photo | undefined>;

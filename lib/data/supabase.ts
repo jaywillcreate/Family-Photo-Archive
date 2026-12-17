@@ -1,6 +1,6 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Photo, Presence } from "./types.ts";
+import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
 import { initialsOf } from "./profile.ts";
 
 const BUCKET = "photos";
@@ -45,6 +45,8 @@ export class SupabaseStore implements ArchiveStore {
       .on("postgres_changes", { event: "*", schema: "public", table: "photos", filter: `family_id=eq.${familyId}` }, emit("photos"))
       .on("postgres_changes", { event: "*", schema: "public", table: "comments", filter: `family_id=eq.${familyId}` }, emit("comments"))
       .on("postgres_changes", { event: "*", schema: "public", table: "members", filter: `family_id=eq.${familyId}` }, emit("members"))
+      .on("postgres_changes", { event: "*", schema: "public", table: "people", filter: `family_id=eq.${familyId}` }, emit("people"))
+      .on("postgres_changes", { event: "*", schema: "public", table: "relationships", filter: `family_id=eq.${familyId}` }, emit("people"))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "activity", filter: `family_id=eq.${familyId}` }, emit("activity"))
       .on("presence", { event: "sync" }, () => {
         this.presence = Object.values(this.room.presenceState()).flat().map((p: any) => ({ memberId: p.memberId, where: p.where, at: Date.now() }));
@@ -74,6 +76,37 @@ export class SupabaseStore implements ArchiveStore {
   async removeMember(memberId: string) {
     const { error } = await this.client.from("members").delete().eq("id", memberId); if (error) throw error;
     this.changed("members");
+  }
+  /** A relationship row reads "person_id has relative_id as their parent" or "... as their partner". */
+  async listPeople(): Promise<Person[]> {
+    const [people, links] = await Promise.all([
+      this.client.from("people").select("*").eq("family_id", this.familyId), this.client.from("relationships").select("person_id, relative_id, kind").eq("family_id", this.familyId),
+    ]);
+    if (people.error) throw people.error; if (links.error) throw links.error;
+    const of = (id: string, kind: string) => (links.data ?? []).filter((l) => l.person_id === id && l.kind === kind).map((l) => l.relative_id as string);
+    const year = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : undefined; };
+    return (people.data ?? []).map((r) => ({
+      id: r.id, name: r.full_name, born: year(r.born), died: year(r.died), birthplace: r.birthplace ?? undefined, livesIn: r.lives_in ?? undefined, story: r.story ?? undefined,
+      tone: r.tone ?? undefined, memberId: r.member_id ?? undefined, parentIds: of(r.id, "parent"), partnerIds: of(r.id, "partner"),
+    })).sort((a, b) => (a.born ?? 9999) - (b.born ?? 9999) || a.name.localeCompare(b.name));
+  }
+  async putPeople(list: Person[]) {
+    if (!list.length) return;
+    const ids = list.map((p) => p.id);
+    const up = await this.client.from("people").upsert(list.map((p) => ({
+      id: p.id, family_id: this.familyId, full_name: p.name, born: p.born ? String(p.born) : null, died: p.died ? String(p.died) : null, birthplace: p.birthplace ?? null,
+      lives_in: p.livesIn ?? null, story: p.story ?? null, tone: p.tone ?? null, member_id: p.memberId ?? null,
+    })));
+    if (up.error) throw up.error;
+    // Replace these people's own links. Links other people hold to them are those people's records.
+    const gone = await this.client.from("relationships").delete().in("person_id", ids); if (gone.error) throw gone.error;
+    const rows = list.flatMap((p) => [...p.parentIds.map((r) => ({ kind: "parent", relative_id: r, person_id: p.id })), ...p.partnerIds.map((r) => ({ kind: "partner", relative_id: r, person_id: p.id }))]).map((r) => ({ ...r, family_id: this.familyId }));
+    if (rows.length) { const add = await this.client.from("relationships").insert(rows); if (add.error) throw add.error; }
+    this.changed("people");
+  }
+  async deletePerson(id: string, relinked: Person[]) {
+    const { error } = await this.client.from("people").delete().eq("id", id); if (error) throw error; // their relationship rows cascade
+    await this.putPeople(relinked); this.changed("people");
   }
   async listPhotos() {
     const { data, error } = await this.client.from("photos").select("*").eq("family_id", this.familyId).order("created_at", { ascending: false });

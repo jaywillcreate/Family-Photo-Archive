@@ -84,6 +84,25 @@ a{color:var(--forest)}
 .fpa-card p{margin:0;max-width:60ch}
 .fpa-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:var(--space-4)}
 
+/* Family tree: rows of generations with measured connecting lines. */
+.fpa-tree{background:var(--surface-raised);border:1px solid var(--line);padding:var(--space-6) var(--space-5)}
+.fpa-tree:focus-visible{outline:2px solid transparent;box-shadow:var(--focus-ring)}
+.fpa-tree__map{position:relative;display:flex;flex-direction:column;gap:56px;min-width:max-content}
+.fpa-tree__map>svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.fpa-tree__row{display:flex;align-items:center;gap:var(--space-5)}
+.fpa-tree__gen{flex:0 0 176px;display:flex;align-items:center;gap:var(--space-3)}
+.fpa-tree__n{font-family:var(--font-display);font-weight:900;font-size:26px;line-height:1;letter-spacing:-0.03em;color:var(--hibiscus-ink)}
+.fpa-tree__people{flex:1;display:flex;justify-content:center;gap:var(--space-5)}
+.fpa-tree .fpa-kin{position:relative;z-index:1;transition:opacity .15s ease,transform .12s ease,box-shadow .12s ease}
+.fpa-tree .fpa-kin:hover{transform:translateY(-2px);box-shadow:4px 4px 0 var(--stage)}
+.fpa-table tr[aria-selected=true] td{background:var(--sun-soft)}
+@container fpa (max-width:639px){
+  .fpa-tree{padding:var(--space-5) var(--space-4)}
+  .fpa-tree__gen{flex-basis:auto;flex-direction:column;align-items:flex-start;gap:2px;width:84px}
+  .fpa-tree__row,.fpa-tree__people{gap:var(--space-4)}
+  .fpa-tree .fpa-kin{width:164px}
+}
+
 /* Loading: a quiet shimmer in place of content. */
 .fpa-skel{animation:fpa-pulse 1.2s ease-in-out infinite alternate}
 @keyframes fpa-pulse{from{opacity:.55}to{opacity:1}}

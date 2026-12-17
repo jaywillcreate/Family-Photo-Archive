@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { size } from "@/components/PortalShell";
 import { useUi, type Theme } from "@/components/ui/Feedback";
+import { MAX_LABEL } from "@/lib/upload/prepare";
+import { keepSafe, space as readSpace, type Space } from "@/lib/upload/space";
 import { Avatar, useArchive, useLive } from "./ArchiveProvider";
 import ProfileDialog, { useProfileRules, useRemoveProfile } from "./ProfileDialog";
 
@@ -19,10 +21,14 @@ export default function SettingsView() {
   const photos = useLive((s) => s.listPhotos(), ["photos"]) ?? [];
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [space, setSpace] = useState<{ usage?: number; quota?: number }>({});
-  useEffect(() => { navigator.storage?.estimate?.().then(setSpace).catch(() => {}); }, [photos.length]);
+  const [space, setSpace] = useState<Space>();
+  useEffect(() => { readSpace().then(setSpace); }, [photos.length]);
   const bytes = photos.reduce((n, p) => n + p.bytes, 0);
-  const pct = space.quota && space.usage !== undefined ? Math.min(100, Math.round((space.usage / space.quota) * 100)) : undefined;
+  const pct = space ? Math.min(100, Math.round((space.usage / space.quota) * 100)) : undefined;
+  async function protect() {
+    const kept = await keepSafe(); setSpace(await readSpace());
+    ui.toast(kept ? "The browser will keep the archive and not clear it on its own" : "The browser declined for now. It usually agrees once the site is bookmarked, installed or used often.", kept ? "ok" : "error");
+  }
 
   async function backup() {
     const data = await ui.run(async () => store.exportData?.(), "The backup was not made");
@@ -35,7 +41,7 @@ export default function SettingsView() {
   async function reset() {
     const ok = await ui.confirm({
       title: "Start over with the sample archive?", confirm: "Delete everything here", danger: true,
-      body: <><p style={{ margin: 0 }}>Every photo you uploaded in this browser, every profile you added or changed, and all comments and activity are deleted. The sample photos and the five sample profiles come back.</p><p style={{ margin: 0 }}>Download a backup first if you want to keep the details. This cannot be undone.</p></>,
+      body: <><p style={{ margin: 0 }}>Every photo you uploaded in this browser, every profile you added or changed, and all comments and activity are deleted. The family tree goes back to the sample one, and the sample photos and five sample profiles come back.</p><p style={{ margin: 0 }}>Download a backup first if you want to keep the details. This cannot be undone.</p></>,
     });
     if (!ok) return;
     setBusy(true);
@@ -74,7 +80,13 @@ export default function SettingsView() {
         <div className="fpa-card fpa-fret">
           <h2>Storage</h2>
           <p><b style={{ fontWeight: 600 }}>{photos.length} photo{photos.length === 1 ? "" : "s"}</b>, {size(bytes)} of originals, shared by {members.length} profile{members.length === 1 ? "" : "s"}.</p>
-          {pct !== undefined ? <div><div className="fpa-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Browser storage used"><i style={{ width: Math.max(pct, 1) + "%" }} /></div><span className="fpa-hint">{size(space.usage ?? 0)} of about {size(space.quota ?? 0)} this browser allows the site</span></div> : null}
+          {pct !== undefined ? <div><div className="fpa-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Browser storage used"><i style={{ width: Math.max(pct, 1) + "%" }} /></div><span className="fpa-hint">{size(space?.usage ?? 0)} used of about {size(space?.quota ?? 0)} this browser allows the site. One file can be up to {MAX_LABEL}.</span></div> : <span className="fpa-hint">One file can be up to {MAX_LABEL}.</span>}
+          {store.kind === "local" && space ? (
+            <div className="fpa-row">
+              <span className="fpa-badge" data-role={space.kept ? "editor" : "viewer"}><Icon name={space.kept ? "shield" : "info"} className="fpa-icon--sm" />{space.kept ? "Protected from automatic clearing" : "Not yet protected"}</span>
+              {!space.kept ? <button className="fpa-btn fpa-btn--sm" onClick={protect}><Icon name="shield" className="fpa-icon--sm" />Protect the archive</button> : null}
+            </div>
+          ) : null}
           <div className="fpa-alert" data-tone={store.kind === "local" ? "warning" : "success"} style={{ maxWidth: "none" }}>
             <Icon name={store.kind === "local" ? "info" : "check"} />
             {store.kind === "local"
