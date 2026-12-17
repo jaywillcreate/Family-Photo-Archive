@@ -1,0 +1,50 @@
+/** Work done in the browser before a photo leaves the device: fingerprint, size, thumbnail and date. */
+export const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/tiff", "image/gif", "image/svg+xml"];
+export const MAX_BYTES = 2 * 1024 ** 3;
+
+export async function sha256(blob: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Year the picture was taken, from the JPEG's EXIF DateTimeOriginal, if it has one. */
+export async function exifYear(file: Blob): Promise<number | undefined> {
+  if (file.type !== "image/jpeg") return undefined;
+  const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return undefined;
+  let o = 2;
+  while (o + 4 < v.byteLength) {
+    const marker = v.getUint16(o), size = v.getUint16(o + 2);
+    if (marker === 0xffe1 && v.getUint32(o + 4) === 0x45786966) {
+      const t = o + 10, le = v.getUint16(t) === 0x4949;
+      const u16 = (p: number) => v.getUint16(p, le), u32 = (p: number) => v.getUint32(p, le);
+      const find = (ifd: number, tag: number) => {
+        const n = u16(ifd);
+        for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (e + 12 > v.byteLength) return; if (u16(e) === tag) return e; }
+      };
+      const sub = find(t + u32(t + 4), 0x8769); if (!sub) return undefined;
+      const dt = find(t + u32(sub + 8), 0x9003); if (!dt) return undefined;
+      const at = t + u32(dt + 8); let s = "";
+      for (let i = 0; i < 4 && at + i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(at + i));
+      const year = Number(s); return year > 1800 && year < 2200 ? year : undefined;
+    }
+    if ((marker & 0xff00) !== 0xff00) break;
+    o += 2 + size;
+  }
+  return undefined;
+}
+
+/** Decodes the image once to read its size and draw a small WebP for grids. Falls back to the original if the browser cannot decode it (HEIC, TIFF). */
+export async function thumbnail(file: Blob, edge = 640): Promise<{ thumb: Blob; width: number; height: number }> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+    const thumb = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.82));
+    const out = { thumb: thumb ?? file, width: bmp.width, height: bmp.height }; bmp.close(); return out;
+  } catch { return { thumb: file, width: 0, height: 0 }; }
+}
+
+export const titleFromName = (name: string) => name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() || "Untitled";

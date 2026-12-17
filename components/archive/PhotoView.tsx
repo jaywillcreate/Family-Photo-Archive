@@ -1,0 +1,84 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import Icon from "@/components/Icon";
+import { PEOPLE } from "@/lib/data/seed";
+import { Avatar, PhotoImage, useArchive, useLive, usePresence } from "./ArchiveProvider";
+
+export default function PhotoView({ id }: { id: string }) {
+  const { store, me, members, can } = useArchive();
+  const photo = useLive((s) => s.getPhoto(id).then((p) => p ?? null), ["photos"], [id]);
+  const comments = useLive((s) => s.listComments(id), ["comments"], [id]) ?? [];
+  const here = usePresence("photo:" + id);
+  const [draft, setDraft] = useState({ title: "", place: "", year: "", story: "" });
+  const [editing, setEditing] = useState(false);
+  const [body, setBody] = useState("");
+  useEffect(() => { if (photo && !editing) setDraft({ title: photo.title, place: photo.place ?? "", year: photo.takenYear ? String(photo.takenYear) : "", story: photo.story ?? "" }); }, [photo, editing]);
+
+  if (photo === undefined) return <p role="status" style={{ padding: "var(--space-7) var(--gutter)" }}>Opening the photo</p>;
+  if (photo === null) return <section style={{ padding: "var(--space-7) var(--gutter)" }}><h1 className="fpa-shout" style={{ margin: 0, fontSize: 36 }}>Photo not found</h1><p>It may have been deleted. <Link href="/portal/library">Back to the library</Link></p></section>;
+
+  const editable = can("photos.edit", photo), mine = photo.favouriteBy.includes(me.id);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const year = Number(draft.year);
+    await store.updatePhoto(id, { title: draft.title.trim() || "Untitled", place: draft.place.trim() || undefined, takenYear: year > 1800 && year < 2200 ? year : undefined, story: draft.story.trim() || undefined, needsReview: false });
+    await store.log(me.id, "edited", draft.title, id); setEditing(false);
+  }
+  async function comment(e: React.FormEvent) {
+    e.preventDefault(); const text = body.trim(); if (!text) return;
+    setBody(""); await store.addComment(id, me.id, text); await store.log(me.id, "commented on", photo!.title, id);
+  }
+  const tag = (name: string) => store.updatePhoto(id, { people: photo.people.includes(name) ? photo.people.filter((p) => p !== name) : [...photo.people, name] });
+  const download = async () => { const a = document.createElement("a"); a.href = await store.photoUrl(photo, "full"); a.download = photo.title; a.click(); };
+
+  return (
+    <main style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <section className="fpa-pat fpa-pat--weave fpa-pat--on-dark" style={{ backgroundColor: "var(--stage)", color: "var(--on-stage)", marginTop: "var(--space-4)", display: "flex", flexWrap: "wrap" }}>
+        <div style={{ flex: "999 1 520px", minWidth: 0, padding: "var(--space-6) var(--gutter)", boxSizing: "border-box", display: "grid", placeItems: "center" }}>
+          <div style={{ width: "100%", maxWidth: 820, transform: "rotate(-1deg)", boxShadow: "16px 16px 0 var(--sun)" }}><PhotoImage photo={photo} size="full" style={{ objectFit: "contain", aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : "4 / 3", maxHeight: "70vh" }} /></div>
+        </div>
+        <aside className="fpa-pat fpa-pat--louvre fpa-pat--on-color" style={{ flex: "1 1 320px", minWidth: 0, backgroundColor: "var(--sun)", color: "var(--on-sun)", padding: "var(--space-6)", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+          <Link href="/portal/library" style={{ color: "var(--on-sun)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="arrow-left" className="fpa-icon--sm" />Library</Link>
+          {editing ? (
+            <form onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+              <div className="fpa-field"><label htmlFor="pt">Title</label><input id="pt" className="fpa-input" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></div>
+              <div style={{ display: "flex", gap: "var(--space-3)" }}>
+                <div className="fpa-field" style={{ flex: 2 }}><label htmlFor="pp">Place</label><input id="pp" className="fpa-input" value={draft.place} onChange={(e) => setDraft({ ...draft, place: e.target.value })} /></div>
+                <div className="fpa-field" style={{ flex: 1 }}><label htmlFor="py">Year</label><input id="py" className="fpa-input" inputMode="numeric" value={draft.year} onChange={(e) => setDraft({ ...draft, year: e.target.value })} /></div>
+              </div>
+              <div className="fpa-field"><label htmlFor="ps2">The story</label><textarea id="ps2" className="fpa-input" rows={4} style={{ height: "auto", padding: "var(--space-3)", borderRadius: "var(--radius-md)" }} value={draft.story} onChange={(e) => setDraft({ ...draft, story: e.target.value })} /></div>
+              <div className="fpa-row"><button className="fpa-btn fpa-btn--ink" type="submit">Save</button><button className="fpa-btn" type="button" onClick={() => setEditing(false)}>Cancel</button></div>
+            </form>
+          ) : (
+            <>
+              <h1 className="fpa-shout" style={{ margin: 0, fontSize: "clamp(26px, 3.4cqi, 44px)", lineHeight: 1, letterSpacing: "-0.03em", overflowWrap: "anywhere" }}>{photo.title}</h1>
+              <div style={{ fontWeight: 400 }}>{[photo.place, photo.takenYear].filter(Boolean).join(", ") || "Place and date unknown"}</div>
+              {photo.story ? <blockquote style={{ margin: 0, fontSize: 19, lineHeight: "30px", fontWeight: 400 }}>{photo.story}</blockquote> : <p style={{ margin: 0 }}>Nobody has told this photo&apos;s story yet.</p>}
+              <div className="fpa-row">
+                {editable ? <button className="fpa-btn fpa-btn--ink" onClick={() => setEditing(true)}><Icon name="edit" />Edit details</button> : null}
+                <button className="fpa-btn" aria-pressed={mine} onClick={() => store.updatePhoto(id, { favouriteBy: mine ? photo.favouriteBy.filter((x) => x !== me.id) : [...photo.favouriteBy, me.id] })}><Icon name="star" />{mine ? "Favourited" : "Favourite"}</button>
+                {can("photos.download") ? <button className="fpa-btn" onClick={download}><Icon name="download" />Original</button> : null}
+              </div>
+            </>
+          )}
+          {here.length > 0 ? <div className="fpa-row" role="status" style={{ marginTop: "auto" }}><span className="fpa-avatars">{here.map((m) => <Avatar key={m.id} member={m} small />)}</span><span>looking at this now</span></div> : null}
+        </aside>
+      </section>
+      <section style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-7)", padding: "var(--space-7) var(--gutter)" }}>
+        <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <div className="fpa-overline">In this photo</div>
+          <div className="fpa-row">{(editable ? PEOPLE : photo.people).map((n) => <button key={n} className="fpa-chip" aria-pressed={photo.people.includes(n)} disabled={!editable} onClick={() => tag(n)}><Icon name="person" className="fpa-icon--sm" />{n}</button>)}</div>
+          {!editable && photo.people.length === 0 ? <p style={{ margin: 0 }}>Nobody is named yet.</p> : null}
+        </div>
+        <div className="fpa-fret" style={{ flex: "1 1 360px", minWidth: 0, background: "var(--surface-raised)", border: "1px solid var(--line)", padding: "var(--space-6) var(--space-5) var(--space-5)", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+          <div className="fpa-overline"><Icon name="comment" className="fpa-icon--sm" /> {comments.length} comment{comments.length === 1 ? "" : "s"}</div>
+          <ul aria-live="polite" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            {comments.map((c) => { const a = members.find((m) => m.id === c.authorId); return <li key={c.id} style={{ display: "flex", gap: "var(--space-3)" }}>{a ? <Avatar member={a} /> : null}<div style={{ flex: 1, minWidth: 0 }}><b style={{ fontWeight: 600, fontSize: 14 }}>{a?.name ?? "A relative"}</b><div style={{ overflowWrap: "anywhere" }}>{c.body}</div></div></li>; })}
+          </ul>
+          {can("comments.write") ? <form onSubmit={comment} className="fpa-row"><div className="fpa-search" style={{ flex: 1 }}><label className="fpa-sr" htmlFor="pc">Add a comment</label><Icon name="comment" /><input id="pc" className="fpa-input" placeholder="Share what you remember" value={body} onChange={(e) => setBody(e.target.value)} /></div><button className="fpa-btn fpa-btn--ink" type="submit">Post</button></form> : null}
+        </div>
+      </section>
+    </main>
+  );
+}
