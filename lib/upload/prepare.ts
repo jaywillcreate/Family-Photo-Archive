@@ -1,10 +1,25 @@
 /** Work done in the browser before a photo leaves the device: fingerprint, size, thumbnail and date. */
 export const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/tiff", "image/gif", "image/svg+xml"];
-export const MAX_BYTES = 2 * 1024 ** 3;
+/** The largest single file. Keep in step with the bucket limit in supabase/migrations/0004_tree_and_limits.sql. */
+export const MAX_BYTES = 5 * 1024 ** 3;
+export const MAX_LABEL = "5 GB";
+/** Above this a file is fingerprinted from samples: reading several gigabytes into memory at once would crash the tab. */
+const WHOLE_FILE_LIMIT = 256 * 1024 ** 2, SAMPLE = 4 * 1024 ** 2;
 
 export async function sha256(blob: Blob): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The file's fingerprint, used to skip exact copies. Small files are hashed whole. Large ones are hashed
+ * from their size plus the first, middle and last 4 MB, which tells real files apart without loading them whole.
+ */
+export async function fingerprint(file: Blob): Promise<string> {
+  if (file.size <= WHOLE_FILE_LIMIT) return sha256(file);
+  const mid = Math.floor(file.size / 2 - SAMPLE / 2);
+  const parts = [file.slice(0, SAMPLE), file.slice(mid, mid + SAMPLE), file.slice(file.size - SAMPLE), new Blob([String(file.size)])];
+  return "s" + (await sha256(new Blob(parts)));
 }
 
 /** Year the picture was taken, from the JPEG's EXIF DateTimeOriginal, if it has one. */

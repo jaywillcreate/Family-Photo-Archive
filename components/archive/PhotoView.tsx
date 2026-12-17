@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/Icon";
 import { useUi } from "@/components/ui/Feedback";
-import { PEOPLE } from "@/lib/data/seed";
 import { Avatar, FORMER_MEMBER, PhotoImage, useArchive, useLive, usePresence } from "./ArchiveProvider";
 
 export default function PhotoView({ id }: { id: string }) {
@@ -19,8 +18,9 @@ export default function PhotoView({ id }: { id: string }) {
   const [body, setBody] = useState("");
   useEffect(() => { if (photo && !editing) setDraft({ title: photo.title, place: photo.place ?? "", year: photo.takenYear ? String(photo.takenYear) : "", story: photo.story ?? "" }); }, [photo, editing]);
 
+  const tree = useLive((s) => s.listPeople(), ["people"]);
   // Everyone who can be named: the relatives in the tree, everyone with a profile, and anyone already named here.
-  const names = useMemo(() => [...new Set([...PEOPLE, ...members.map((m) => m.name), ...(photo?.people ?? [])])], [members, photo]);
+  const names = useMemo(() => [...new Set([...(tree ?? []).map((p) => p.name), ...members.map((m) => m.name), ...(photo?.people ?? [])])], [tree, members, photo]);
 
   if (photo === undefined) return <main id="main" role="status" aria-label="Opening the photo" style={{ padding: "var(--space-6) var(--gutter)", flex: 1 }}><div className="fpa-skel" style={{ height: 420 }} /></main>;
   if (photo === null) return (

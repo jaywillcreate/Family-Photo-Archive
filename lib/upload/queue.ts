@@ -1,5 +1,5 @@
 import type { ArchiveStore, Photo } from "../data/types.ts";
-import { ACCEPTED, MAX_BYTES, exifYear, sha256, thumbnail, titleFromName } from "./prepare.ts";
+import { ACCEPTED, MAX_BYTES, MAX_LABEL, exifYear, fingerprint, thumbnail, titleFromName } from "./prepare.ts";
 
 export type UploadState = "waiting" | "preparing" | "uploading" | "done" | "duplicate" | "failed" | "cancelled";
 export type UploadItem = { id: string; name: string; bytes: number; state: UploadState; sent: number; message?: string; photoId?: string };
@@ -25,8 +25,9 @@ export class UploadQueue {
     for (const file of files) {
       const id = Math.random().toString(36).slice(2);
       const item: UploadItem = { id, name: file.name, bytes: file.size, state: "waiting", sent: 0 };
-      if (!ACCEPTED.includes(file.type) && !file.type.startsWith("video/")) { item.state = "failed"; item.message = "This file type is not supported"; }
-      else if (file.size > MAX_BYTES) { item.state = "failed"; item.message = "Larger than 2 GB"; }
+      if (!ACCEPTED.includes(file.type) && !file.type.startsWith("video/")) { item.state = "failed"; item.message = "This file type is not supported. Use a photo or a video."; }
+      else if (file.size === 0) { item.state = "failed"; item.message = "This file is empty"; }
+      else if (file.size > MAX_BYTES) { item.state = "failed"; item.message = "Larger than " + MAX_LABEL; }
       else this.files.set(id, file);
       this.items = [item, ...this.items];
     }
@@ -34,7 +35,14 @@ export class UploadQueue {
   }
   cancel(id: string) { this.aborts.get(id)?.abort(); if (this.files.delete(id)) this.set(id, { state: "cancelled" }); }
   retry(id: string, file?: File) { if (file) this.files.set(id, file); if (this.files.has(id)) { this.set(id, { state: "waiting", sent: 0, message: undefined }); this.pump(); } }
-  clearFinished() { this.items = this.items.filter((i) => i.state === "waiting" || i.state === "preparing" || i.state === "uploading"); this.listeners.forEach((l) => l()); }
+  /** Tries every failed upload again. Files refused for their type or size are not kept, so they stay failed. */
+  retryFailed() { for (const i of this.items) if (i.state === "failed" && this.files.has(i.id)) this.retry(i.id); }
+  canRetry(id: string) { return this.files.has(id); }
+  clearFinished() {
+    this.items = this.items.filter((i) => i.state === "waiting" || i.state === "preparing" || i.state === "uploading");
+    for (const id of [...this.files.keys()]) if (!this.items.some((i) => i.id === id)) this.files.delete(id);
+    this.listeners.forEach((l) => l());
+  }
 
   private pump() {
     while (this.running < this.concurrency) {
@@ -47,7 +55,7 @@ export class UploadQueue {
     const file = this.files.get(id)!; const abort = new AbortController(); this.aborts.set(id, abort); let held = "";
     try {
       this.set(id, { state: "preparing" });
-      const hash = await sha256(file);
+      const hash = await fingerprint(file);
       if (this.inFlight.has(hash)) { this.files.delete(id); return this.set(id, { state: "duplicate", message: "The same photo is already in this batch" }); }
       this.inFlight.add(hash); held = hash;
       const twin = await this.store.findByHash(hash);

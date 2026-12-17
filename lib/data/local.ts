@@ -1,10 +1,11 @@
-import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Photo, Presence } from "./types.ts";
-import { MEMBERS, SEED_PHOTOS } from "./seed.ts";
+import type { Activity, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
+import { MEMBERS, SEED_PEOPLE, SEED_PHOTOS } from "./seed.ts";
 import { initialsOf } from "./profile.ts";
+import { keepSafe, sizeLabel, spaceLeft } from "../upload/space.ts";
 
-const STORES = ["photos", "blobs", "comments", "activity", "members", "meta"] as const;
+const STORES = ["photos", "blobs", "comments", "activity", "members", "people", "meta"] as const;
 type StoreName = (typeof STORES)[number];
-const DB_NAME = "fpa-archive", DB_VERSION = 2;
+const DB_NAME = "fpa-archive", DB_VERSION = 3;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -61,7 +62,8 @@ export class LocalStore implements ArchiveStore {
   /** Sample content goes in once. A flag, not an empty table, says so: deleting every photo must not bring the samples back. */
   private async seed() {
     const meta = await this.tx("meta");
-    const [photosDone, membersDone] = await Promise.all([done(meta.get("seeded:photos")), done(meta.get("seeded:members"))]);
+    const [photosDone, membersDone, peopleDone] = await Promise.all([done(meta.get("seeded:photos")), done(meta.get("seeded:members")), done(meta.get("seeded:people"))]);
+    if (!peopleDone) await this.write(["people", "meta"], (s) => { for (const p of SEED_PEOPLE) s("people").put(p, p.id); s("meta").put(true, "seeded:people"); });
     if (!photosDone) {
       const had = await done((await this.tx("photos")).count());
       await this.write(["photos", "meta"], (s) => { if (had === 0) for (const p of SEED_PHOTOS) s("photos").put(p, p.id); s("meta").put(true, "seeded:photos"); });
@@ -108,6 +110,10 @@ export class LocalStore implements ArchiveStore {
     this.presence.delete(memberId); this.emit("members");
   }
 
+  async listPeople() { await this.seeded; return ((await done((await this.tx("people")).getAll())) as Person[]).sort((a, b) => (a.born ?? 9999) - (b.born ?? 9999) || a.name.localeCompare(b.name)); }
+  async putPeople(people: Person[]) { await this.seeded; await this.write(["people"], (s) => { for (const p of people) s("people").put(p, p.id); }); this.emit("people"); }
+  async deletePerson(id: string, relinked: Person[]) { await this.write(["people"], (s) => { s("people").delete(id); for (const p of relinked) s("people").put(p, p.id); }); this.emit("people"); }
+
   async listPhotos() { await this.seeded; return (await done((await this.tx("photos")).getAll()) as Photo[]).sort((a, b) => b.createdAt - a.createdAt); }
   async getPhoto(id: string) { await this.seeded; return (await done((await this.tx("photos")).get(id))) as Photo | undefined; }
   async findByHash(hash: string) { return (await this.listPhotos()).find((p) => p.hash === hash); }
@@ -119,6 +125,10 @@ export class LocalStore implements ArchiveStore {
       await new Promise((r) => setTimeout(r, 60));
       onProgress?.((original.size * i) / 4, original.size);
     }
+    // Say so before writing, not halfway through, when the browser has no room for the file.
+    const room = await spaceLeft();
+    if (room !== undefined && original.size + thumb.size > room) throw new Error(`This browser has ${sizeLabel(room)} free and the file needs ${sizeLabel(original.size)}. Free some space in Settings, or use the shared archive.`);
+    void keepSafe(); // ask the browser not to clear the archive on its own; harmless if it says no
     try {
       // One transaction: the record never exists without its picture, or the picture without its record.
       await this.write(["blobs", "photos"], (s) => { s("blobs").put(original, photo.id + ":full"); s("blobs").put(thumb, photo.id + ":thumb"); s("photos").put(photo, photo.id); });
@@ -169,10 +179,10 @@ export class LocalStore implements ArchiveStore {
 
   /** Everything except the picture files, for a backup the person can keep. */
   async exportData() {
-    const [members, photos, comments, activity] = await Promise.all([
-      this.listMembers(), this.listPhotos(), done((await this.tx("comments")).getAll()) as Promise<Comment[]>, this.listActivity(10_000),
+    const [members, people, photos, comments, activity] = await Promise.all([
+      this.listMembers(), this.listPeople(), this.listPhotos(), done((await this.tx("comments")).getAll()) as Promise<Comment[]>, this.listActivity(10_000),
     ]);
-    return { exportedAt: new Date().toISOString(), members, photos, comments, activity };
+    return { exportedAt: new Date().toISOString(), members, people, photos, comments, activity };
   }
   /** Clears this browser's copy and puts the sample content back. */
   async reset() {
@@ -182,6 +192,6 @@ export class LocalStore implements ArchiveStore {
     this.urls.clear(); this.presence.clear();
     try { localStorage.removeItem("fpa-roles"); } catch {}
     this.seeded = this.seed(); await this.seeded;
-    for (const t of ["members", "photos", "comments", "activity"] as const) this.emit(t);
+    for (const t of ["members", "people", "photos", "comments", "activity"] as const) this.emit(t);
   }
 }

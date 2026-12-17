@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Icon from "./Icon";
 import AccountMenu from "./archive/AccountMenu";
 import { useArchive, useLive } from "./archive/ArchiveProvider";
+import { sizeLabel as size } from "@/lib/upload/space";
 
 type Item = { href: string; icon: string; label: string; short?: string; badge?: string; tab?: boolean };
 const MANAGE: Item[] = [
@@ -13,7 +14,7 @@ const MANAGE: Item[] = [
   { href: "/portal/activity", icon: "clock", label: "Activity log" },
   { href: "/portal/settings", icon: "settings", label: "Settings" },
 ];
-export const size = (n: number) => (n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + " GB" : n >= 1024 ** 2 ? (n / 1024 ** 2).toFixed(1) + " MB" : Math.round(n / 1024) + " KB");
+export { sizeLabel as size } from "@/lib/upload/space";
 
 function NavItem({ item, path }: { item: Item; path: string }) {
   const current = item.href === path;

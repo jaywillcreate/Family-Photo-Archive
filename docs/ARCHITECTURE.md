@@ -17,6 +17,12 @@
 - In local mode profiles live in IndexedDB (`members` store) beside the photos. The database moved from version 1 to 2 for this; role changes saved by the earlier build are carried over.
 - Removing a profile never deletes photos or comments. Their author shows as a former member.
 
+## Family tree
+
+- A relative is a `Person`: name, years, places, story, up to two parents, partners, and an optional link to a profile. `lib/data/tree.ts` holds every rule with no screen or storage in it: which row each person sits on (`generations`, `rows`), what a form may save (`validatePerson`), and which records one change touches (`savePerson`, `unlinkPerson`). A partnership is always written on both people.
+- The stores only read and write whole records (`listPeople`, `putPeople`, `deletePerson`). Local mode keeps them in the `people` store (database version 3); Supabase maps them onto `people` and `relationships`.
+- The tree is laid out by the browser as rows of cards; the connecting lines are then measured from the cards and redrawn when the size changes.
+
 ## Feedback and failure
 
 - `components/ui/Feedback.tsx` gives every screen `toast`, `confirm` and `run`. `run` wraps a change and reports a failure; nothing that writes to the store is fired without it or a try/catch.
@@ -27,10 +33,12 @@
 ## Uploads
 
 1. Files go into a queue that sends three at a time (`lib/upload/queue.ts`).
-2. Before anything is sent, the browser fingerprints the file (SHA-256), reads its size and EXIF year, and draws a 640px WebP thumbnail (`lib/upload/prepare.ts`).
+2. Before anything is sent, the browser fingerprints the file (SHA-256 of the whole file up to 256 MB; above that, of its size and three 4 MB samples, so a multi-gigabyte file is never read into memory at once), reads its size and EXIF year, and draws a 640px WebP thumbnail (`lib/upload/prepare.ts`).
 3. An exact copy already in the archive, or twice in one batch, is skipped.
 4. The original goes straight from the browser to storage with the TUS resumable protocol in 6 MB chunks, using the direct storage hostname. A dropped connection resumes; the web server never carries photo bytes.
 5. Grids load the thumbnail; the original loads only on the photo page or on download. Storage is private and read through short-lived signed URLs.
+
+6. One file can be up to 5 GB. In local mode the store checks the browser's free space before writing and says how much is missing, and asks the browser to keep the archive (`navigator.storage.persist`) so it is not cleared when the disk runs low.
 
 ## Working together
 
@@ -40,4 +48,4 @@
 
 ## Not built yet
 
-Sign-in and invitations (profiles are switched by hand until then), albums and folders as data, the family tree editor, the slideshow builder, share links for guests, face boxes on photos, near-duplicate detection, server-made thumbnails for HEIC and TIFF, video transcoding, and email notices.
+Sign-in and invitations (profiles are switched by hand until then), albums and folders as data, the slideshow builder, share links for guests, face boxes on photos, near-duplicate detection, server-made thumbnails for HEIC and TIFF, video transcoding, and email notices.
