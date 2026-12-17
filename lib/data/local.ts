@@ -158,6 +158,13 @@ export class LocalStore implements ArchiveStore {
     await this.write(["photos"], (s) => s("photos").put({ ...cur, ...patch, id }, id));
     this.emit("photos");
   }
+  async renameInPhotos(oldName: string, newName: string) {
+    if (oldName === newName) return;
+    const hit = (await this.listPhotos()).filter((p) => p.people.includes(oldName));
+    if (!hit.length) return;
+    await this.write(["photos"], (s) => { for (const p of hit) s("photos").put({ ...p, people: [...new Set(p.people.map((n) => (n === oldName ? newName : n)))] }, p.id); });
+    this.emit("photos");
+  }
   async deletePhoto(id: string) {
     const comments = ((await done((await this.tx("comments")).getAll())) as Comment[]).filter((c) => c.photoId === id);
     const albums = (await this.listAlbums()).filter((a) => a.photoIds.includes(id));

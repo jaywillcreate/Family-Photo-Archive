@@ -97,9 +97,8 @@ export default function ProfileDialog({ member, onClose, onSaved }: Props) {
       if (member) {
         await store.updateMember(member.id, fields);
         // People are named on photos by name, so a new name follows them onto every photo they are in.
-        if (fields.name !== member.name) {
-          for (const p of await store.listPhotos()) if (p.people.includes(member.name)) await store.updatePhoto(p.id, { people: p.people.map((n) => (n === member.name ? fields.name : n)) });
-        }
+        // The store does this as one step it is allowed to do for any role: a Viewer may not edit photos, but their own name on them must follow.
+        if (fields.name !== member.name) await store.renameInPhotos(member.name, fields.name);
         // The same person in the family tree shows the same name, year and place.
         const twin = (await store.listPeople()).find((x) => x.memberId === member.id);
         if (twin) await store.putPeople([{ ...twin, name: fields.name, born: fields.born ?? twin.born, livesIn: fields.livesIn ?? twin.livesIn, tone: fields.tone ?? twin.tone }]);

@@ -36,6 +36,13 @@ export class UploadQueue {
   }
   cancel(id: string) { this.aborts.get(id)?.abort(); if (this.files.delete(id)) this.set(id, { state: "cancelled" }); }
   retry(id: string, file?: File) { if (file) this.files.set(id, file); if (this.files.has(id)) { this.set(id, { state: "waiting", sent: 0, message: undefined }); this.pump(); } }
+  /** Stops everything waiting or in flight and resolves once nothing more can be written to the store. */
+  async cancelAll() {
+    for (const i of this.items) if (i.state === "waiting" || i.state === "preparing" || i.state === "uploading") this.cancel(i.id);
+    while (this.running > 0) await new Promise((r) => setTimeout(r, 50));
+    this.items = []; this.files.clear(); this.listeners.forEach((l) => l());
+  }
+  get busy() { return this.running > 0 || this.items.some((i) => i.state === "waiting"); }
   /** Tries every failed upload again. Files refused for their type or size are not kept, so they stay failed. */
   retryFailed() { for (const i of this.items) if (i.state === "failed" && this.files.has(i.id)) this.retry(i.id); }
   canRetry(id: string) { return this.files.has(id); }
@@ -67,6 +74,8 @@ export class UploadQueue {
       }
       const [{ thumb, width, height }, takenYear] = await Promise.all([thumbnail(file), exifYear(file)]);
       const { memberId, folder } = this.who();
+      // Cancelled while it was still being checked: stop before anything is sent or stored.
+      if (abort.signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       this.set(id, { state: "uploading" });
       const photo: Photo = await this.store.addPhoto(
         { title: titleFromName(file.name), takenYear, folder, uploadedBy: memberId, bytes: file.size, width, height, hash, needsReview: true },

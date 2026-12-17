@@ -18,7 +18,7 @@ Next.js (App Router, TypeScript) front end built from the Family Photo Archive d
 - `styles/`: `tokens.css` and `components.css` come from the design system; edit them there and copy across. `app.css` holds the pieces the live screens added (dialog, toasts, account menu, profile form). Fold it into the design system when that is next revised.
 - `lib/data/`: the data interface and its two backends, plus `profile.ts` and `tree.ts` (the profile form's and the family tree's rules, with tests). `lib/upload/`: the upload queue and file preparation.
 - `lib/permissions.ts`: the six roles and what each can do (`can`, `grant`, `canAssignRole`, `canEditProfile`, `canRemoveProfile`), with tests.
-- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links. `0003_profiles.sql` adds the profile fields and rules; `0004_tree_and_limits.sql` the tree's constraints and the 5 GB upload limit.
+- `supabase/migrations/`: tables and row-level rules for members, photos, folders, albums, the tree, comments, slideshows and share links. `0003_profiles.sql` adds the profile fields and rules; `0004_tree_and_limits.sql` the tree's constraints, album photo rules and the 5 GB upload limit; `0005_rename_in_photos.sql` lets a renamed person's name follow them onto photos.
 - `public/pictures/`: placeholder illustrations.
 
 ## Status
@@ -63,6 +63,6 @@ Photos never pass through Vercel's functions (they go from the browser to storag
 
 ## Next steps
 
-1. Create a Supabase project, run the four migrations in order, and set the three values in `.env.local` (see `.env.example`).
+1. Create a Supabase project, run the five migrations in order, and set the three values in `.env.local` (see `.env.example`).
 2. Add sign-in and invitations; replace "Switch profile" with the signed-in member, and link `members.user_id` so the profile rules in `0003_profiles.sql` apply.
 3. Guest share links for albums and slideshows, saved slideshows with music, and face boxes on photos.

@@ -67,6 +67,11 @@ export interface ArchiveStore {
   addPhoto(meta: NewPhoto, original: Blob, thumb: Blob, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<Photo>;
   updatePhoto(id: string, patch: Partial<Photo>): Promise<void>;
   deletePhoto(id: string): Promise<void>;
+  /**
+   * Replaces a person's name wherever photos name them, after a profile or a relative is renamed.
+   * A backend must allow this for the renamed person themselves, whatever their role's right to edit photos.
+   */
+  renameInPhotos(oldName: string, newName: string): Promise<void>;
   photoUrl(photo: Photo, size: "thumb" | "full"): Promise<string>;
   listComments(photoId: string): Promise<Comment[]>;
   addComment(photoId: string, authorId: string, body: string): Promise<void>;

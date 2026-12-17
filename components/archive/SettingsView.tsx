@@ -14,7 +14,7 @@ const THEMES: { id: Theme; label: string; icon: string }[] = [
 ];
 
 export default function SettingsView() {
-  const { store, me, members, can } = useArchive();
+  const { store, queue, me, members, can } = useArchive();
   const ui = useUi();
   const rules = useProfileRules();
   const remove = useRemoveProfile();
@@ -39,13 +39,15 @@ export default function SettingsView() {
     ui.toast("Backup downloaded. It holds profiles, captions and comments, not the picture files.");
   }
   async function reset() {
+    const uploading = queue.busy;
     const ok = await ui.confirm({
-      title: "Start over with the sample archive?", confirm: "Delete everything here", danger: true,
-      body: <><p style={{ margin: 0 }}>Every photo you uploaded in this browser, every profile you added or changed, and all comments and activity are deleted. The family tree goes back to the sample one, and the sample photos and five sample profiles come back.</p><p style={{ margin: 0 }}>Download a backup first if you want to keep the details. This cannot be undone.</p></>,
+      title: uploading ? "Stop the uploads and start over?" : "Start over with the sample archive?", confirm: "Delete everything here", danger: true,
+      body: <>{uploading ? <p style={{ margin: 0, fontWeight: 600 }}>Photos are still uploading. They will be stopped and discarded.</p> : null}<p style={{ margin: 0 }}>Every photo you uploaded in this browser, every profile you added or changed, and all comments and activity are deleted. The family tree goes back to the sample one, and the sample photos and five sample profiles come back.</p><p style={{ margin: 0 }}>Download a backup first if you want to keep the details. This cannot be undone.</p></>,
     });
     if (!ok) return;
     setBusy(true);
-    const done = await ui.run(async () => { await store.reset?.(); return true; }, "The archive was not reset");
+    // Uploads still in flight would write into the archive after it was cleared, so they are stopped first and waited for.
+    const done = await ui.run(async () => { await queue.cancelAll(); await store.reset?.(); return true; }, "The archive was not reset");
     setBusy(false);
     if (done) ui.toast("The sample archive is back");
   }

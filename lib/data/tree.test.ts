@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { descendants, emptyPerson, generations, kin, personFields, rows, savePerson, unlinkPerson, validatePerson, years } from "./tree.ts";
+import { descendants, emptyPerson, generations, kin, personDraft, personFields, rows, savePerson, unlinkPerson, validatePerson, years } from "./tree.ts";
 import { SEED_PEOPLE } from "./seed.ts";
 import type { Person } from "./types.ts";
 
@@ -64,4 +64,23 @@ test("removing someone clears every link to them", () => {
 });
 test("years read naturally", () => {
   assert.equal(years({ born: 1931, died: 2014 }), "1931 to 2014"); assert.equal(years({ born: 1990 }), "b. 1990"); assert.equal(years({}), "Dates unknown");
+});
+test("partners beyond the first survive an edit that does not touch them", () => {
+  const two: Person = { ...P.find((p) => p.id === "ok")!, partnerIds: ["ak", "dr"] };
+  const fields = personFields({ ...personDraft(two), story: "A new line." });
+  assert.deepEqual(fields.partnerIds, ["ak", "dr"]);
+  assert.deepEqual(personFields({ ...personDraft(two), partner: "" }).partnerIds, ["dr"], "clearing the shown partner leaves the others");
+});
+test("a parent cannot be made younger than a child they already have", () => {
+  const anjali = P.find((p) => p.id === "ak")!;
+  assert.ok(validatePerson({ ...personDraft(anjali), born: "1995" }, P, "ak", 2026).born, "Nalini was born in 1990");
+  assert.equal(validatePerson({ ...personDraft(anjali), born: "1960" }, P, "ak", 2026).born, undefined);
+});
+test("the Parent shortcut checks the new parent against the child", () => {
+  const v = (d: Partial<typeof emptyPerson>) => validatePerson({ ...emptyPerson, name: "New parent", ...d }, P, undefined, 2026, "nk");
+  assert.ok(v({ born: "1995" }).born, "younger than the child");
+  assert.ok(v({ parentA: "mk" }).parentA, "the child's own descendant cannot be the new parent's parent");
+  assert.ok(v({ parentA: "nk" }).parentA, "nor can the child");
+  assert.ok(v({ partner: "mk" }).partner);
+  assert.equal(Object.keys(v({ born: "1962" })).length, 0);
 });

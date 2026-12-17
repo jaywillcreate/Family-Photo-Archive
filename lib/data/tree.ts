@@ -71,16 +71,22 @@ export function rows(people: readonly Person[]): Person[][] {
 }
 
 /** What the relative form holds, as the text and choices the person made. */
-export type PersonDraft = { name: string; born: string; died: string; birthplace: string; livesIn: string; story: string; tone: string; parentA: string; parentB: string; partner: string; memberId: string };
-export const emptyPerson: PersonDraft = { name: "", born: "", died: "", birthplace: "", livesIn: "", story: "", tone: "", parentA: "", parentB: "", partner: "", memberId: "" };
+export type PersonDraft = { name: string; born: string; died: string; birthplace: string; livesIn: string; story: string; tone: string; parentA: string; parentB: string; partner: string; memberId: string;
+  /** Partners beyond the first, as ids joined by commas. The form edits one partner; these are carried through untouched. */
+  otherPartners: string };
+export const emptyPerson: PersonDraft = { name: "", born: "", died: "", birthplace: "", livesIn: "", story: "", tone: "", parentA: "", parentB: "", partner: "", memberId: "", otherPartners: "" };
 export const personDraft = (p: Person): PersonDraft => ({
   name: p.name, born: p.born ? String(p.born) : "", died: p.died ? String(p.died) : "", birthplace: p.birthplace ?? "", livesIn: p.livesIn ?? "", story: p.story ?? "", tone: p.tone ?? "",
-  parentA: p.parentIds[0] ?? "", parentB: p.parentIds[1] ?? "", partner: p.partnerIds[0] ?? "", memberId: p.memberId ?? "",
+  parentA: p.parentIds[0] ?? "", parentB: p.parentIds[1] ?? "", partner: p.partnerIds[0] ?? "", memberId: p.memberId ?? "", otherPartners: p.partnerIds.slice(1).join(","),
 });
 export type PersonErrors = Partial<Record<keyof PersonDraft, string>>;
 export const STORY_LIMIT = 1200;
 
-export function validatePerson(d: PersonDraft, people: readonly Person[], selfId?: string, thisYear = new Date().getFullYear()): PersonErrors {
+/**
+ * `selfId` is the relative being edited. `asParentOf` is the child a new relative is being added as a parent of:
+ * that child and everyone below them are then this person's descendants too, before anything is saved.
+ */
+export function validatePerson(d: PersonDraft, people: readonly Person[], selfId?: string, thisYear = new Date().getFullYear(), asParentOf?: string): PersonErrors {
   const e: PersonErrors = {}, map = byId(people);
   const year = (v: string) => (v.trim() ? Number(v.trim()) : undefined);
   const okYear = (n: number | undefined) => n === undefined || (Number.isInteger(n) && n >= 1700 && n <= thisYear);
@@ -94,6 +100,11 @@ export function validatePerson(d: PersonDraft, people: readonly Person[], selfId
   if (d.livesIn.trim().length > 80) e.livesIn = "Keep this under 80 characters";
 
   const below = selfId ? descendants(people, selfId) : new Set<string>();
+  if (asParentOf && map.has(asParentOf)) { below.add(asParentOf); for (const id of descendants(people, asParentOf)) below.add(id); }
+  // A parent is born before every one of their children: the ones already recorded, and the one they are being added for.
+  const children = people.filter((p) => (selfId !== undefined && p.parentIds.includes(selfId)) || p.id === asParentOf);
+  const older = born !== undefined && okYear(born) ? children.filter((c) => c.born !== undefined && c.born <= born).sort((a, b) => a.born! - b.born!)[0] : undefined;
+  if (older && !e.born) e.born = `${older.name} is their child and was born in ${older.born}. A parent is born before their child.`;
   const parent = (key: "parentA" | "parentB") => {
     const id = d[key]; if (!id) return;
     const p = map.get(id);
@@ -118,7 +129,7 @@ export function personFields(d: PersonDraft): NewPerson {
   const text = (v: string) => v.trim().replace(/\s+/g, " ") || undefined, year = (v: string) => (v.trim() ? Number(v.trim()) : undefined);
   return {
     name: text(d.name) ?? "", born: year(d.born), died: year(d.died), birthplace: text(d.birthplace), livesIn: text(d.livesIn), story: d.story.trim() || undefined,
-    tone: d.tone || undefined, memberId: d.memberId || undefined, parentIds: [...new Set([d.parentA, d.parentB].filter(Boolean))], partnerIds: d.partner ? [d.partner] : [],
+    tone: d.tone || undefined, memberId: d.memberId || undefined, parentIds: [...new Set([d.parentA, d.parentB].filter(Boolean))], partnerIds: [...new Set([d.partner, ...d.otherPartners.split(",")].filter(Boolean))],
   };
 }
 

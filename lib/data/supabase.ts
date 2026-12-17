@@ -175,6 +175,12 @@ export class SupabaseStore implements ArchiveStore {
     if ("favouriteBy" in patch) row.favourite_by = patch.favouriteBy; if ("people" in patch) row.people = patch.people;
     const { error } = await this.client.from("photos").update(row).eq("id", id); if (error) throw error;
   }
+  /** Done in the database (0005_rename_in_photos.sql) so it also works for roles that may not edit photos. */
+  async renameInPhotos(oldName: string, newName: string) {
+    if (oldName === newName) return;
+    const { error } = await this.client.rpc("rename_in_photos", { family: this.familyId, old_name: oldName, new_name: newName }); if (error) throw error;
+    this.changed("photos");
+  }
   async deletePhoto(id: string) {
     const { data } = await this.client.from("photos").select("storage_path, thumb_path").eq("id", id).maybeSingle();
     const { error } = await this.client.from("photos").delete().eq("id", id); if (error) throw error;
