@@ -37,12 +37,20 @@ export function yearInName(fileName: string, thisYear = new Date().getFullYear()
  * Works out what a sync has to do: which Drive pictures have no record yet, and which records are
  * missing from the album. Pictures removed from the folder are left alone, so tags and comments on them survive.
  */
-export function planSync(remote: readonly RemotePhoto[], photos: readonly Pick<Photo, "id" | "hash">[], album?: Pick<Album, "photoIds">) {
+export function planSync(remote: readonly RemotePhoto[], photos: readonly Pick<Photo, "id" | "hash">[], album?: Pick<Album, "photoIds">, skip: ReadonlySet<string> = new Set()) {
   const have = new Map(photos.map((p) => [p.hash, p.id]));
   const seen = new Set<string>();
-  const unique = remote.filter((r) => r.id && !seen.has(r.id) && seen.add(r.id));
+  const unique = remote.filter((r) => r.id && !skip.has(r.id) && !seen.has(r.id) && seen.add(r.id));
   const toLink = unique.filter((r) => !have.has(linkedHash(r.id)));
   const inAlbum = new Set(album?.photoIds ?? []);
   const toAdd = unique.map((r) => have.get(linkedHash(r.id))).filter((id): id is string => !!id && !inAlbum.has(id));
   return { toLink, toAdd };
 }
+
+/**
+ * A scanned album has empty pages and the backs of pages. `mean` is the picture's average brightness (0 to 255)
+ * and `spread` how much it varies. A blank page is nearly white all over; the darkest real scan measured was far below this.
+ */
+export const looksBlank = (mean: number, spread: number) => mean > 235 && spread < 16;
+/** The Drive file id a linked photo points at. */
+export const driveIdOf = (p: Pick<Photo, "hash">) => p.hash.slice("drive:".length);

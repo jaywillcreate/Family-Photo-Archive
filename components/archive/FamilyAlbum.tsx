@@ -3,13 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { can as roleCan } from "@/lib/permissions";
-import { FAMILY_ALBUM_FOLDER, FAMILY_ALBUM_STORY, FAMILY_ALBUM_TITLE, linkedHash, linkedSrc, planSync, titleOf, type RemoteListing } from "@/lib/data/familyAlbum";
+import { FAMILY_ALBUM_FOLDER, FAMILY_ALBUM_STORY, FAMILY_ALBUM_TITLE, driveIdOf, isLinked, linkedHash, linkedSrc, looksBlank, planSync, titleOf, type RemoteListing } from "@/lib/data/familyAlbum";
 import type { ArchiveStore, Member } from "@/lib/data/types";
 import AlbumView from "./AlbumView";
 import { useArchive, useLive } from "./ArchiveProvider";
 import { Empty, plural } from "./parts";
 
-export type SyncState = { phase: "idle" | "checking" | "adding" | "done" | "unavailable" | "watching"; added: number; total: number; message?: string };
+export type SyncState = { phase: "idle" | "checking" | "adding" | "done" | "unavailable" | "watching"; added: number; total: number; blank?: number; message?: string };
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
 /** A member whose role can add photos and start albums may bring Drive pictures in; everyone else just sees them. */
@@ -20,6 +20,40 @@ let running: Promise<SyncState> | null = null;
 let lastRun = 0;
 let lastResult: SyncState = { phase: "idle", added: 0, total: 0 };
 
+const readSet = (key: string) => { try { return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch { return new Set<string>(); } };
+const writeSet = (key: string, set: Set<string>) => { try { localStorage.setItem(key, JSON.stringify([...set])); } catch {} };
+
+/** Average brightness and spread of a Drive picture, from a small copy. Null if it will not load. */
+function measure(driveId: string): Promise<[number, number] | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = 32; c.height = 32;
+        const x = c.getContext("2d")!; x.drawImage(img, 0, 0, 32, 32);
+        const d = x.getImageData(0, 0, 32, 32).data; let s = 0, s2 = 0;
+        for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; s += l; s2 += l * l; }
+        const n = d.length / 4, mean = s / n;
+        resolve([mean, Math.sqrt(Math.max(0, s2 / n - mean * mean))]);
+      } catch { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = linkedSrc(driveId) + "?w=320";
+  });
+}
+
+/** Finds the empty pages among the scans. Each picture is looked at once per browser and the answer remembered. */
+async function findBlank(ids: string[]): Promise<Set<string>> {
+  const blank = readSet("fpa-drive-blank"), checked = readSet("fpa-drive-checked");
+  const todo = ids.filter((id) => !checked.has(id));
+  for (let i = 0; i < todo.length; i += 6) {
+    const batch = todo.slice(i, i + 6), results = await Promise.all(batch.map(measure));
+    batch.forEach((id, k) => { const r = results[k]; if (!r) return; checked.add(id); if (looksBlank(r[0], r[1])) blank.add(id); });
+  }
+  if (todo.length) { writeSet("fpa-drive-blank", blank); writeSet("fpa-drive-checked", checked); }
+  return blank;
+}
+
 async function sync(store: ArchiveStore, me: Member, fresh: boolean, onStep: (s: SyncState) => void): Promise<SyncState> {
   onStep({ phase: "checking", added: 0, total: 0 });
   const res = await fetch("/api/family-album" + (fresh ? "?fresh=1" : ""), { cache: "no-store" });
@@ -27,9 +61,17 @@ async function sync(store: ArchiveStore, me: Member, fresh: boolean, onStep: (s:
   if (!res.ok || !body.photos) return { phase: "unavailable", added: 0, total: 0, message: body.error ?? "The Drive folder could not be read." };
   const remote = body.photos;
   const work = async (): Promise<SyncState> => {
+    const blank = await findBlank(remote.map((r) => r.id));
     const [photos, albums] = await Promise.all([store.listPhotos(), store.listAlbums()]);
     let album = albums.find((a) => a.source === "drive");
-    const plan = planSync(remote, photos, album);
+    // Empty pages brought in before they were recognised are taken out again, unless someone has already used them.
+    for (const p of photos.filter((x) => isLinked(x) && blank.has(driveIdOf(x)))) {
+      if (p.people.length || p.story || p.favouriteBy.length || (await store.listComments(p.id)).length) continue;
+      if (roleCan(me.role, "photos.delete", { ownsTarget: p.uploadedBy === me.id })) await store.deletePhoto(p.id);
+      else if (album?.photoIds.includes(p.id)) await store.removeFromAlbum(album.id, [p.id]);
+    }
+    if (album) album = (await store.listAlbums()).find((a) => a.id === album!.id);
+    const plan = planSync(remote, await store.listPhotos(), album, blank);
     const made: string[] = [];
     for (const [i, r] of plan.toLink.entries()) {
       if (i % 10 === 0) onStep({ phase: "adding", added: i, total: plan.toLink.length });
@@ -38,12 +80,12 @@ async function sync(store: ArchiveStore, me: Member, fresh: boolean, onStep: (s:
     }
     const ids = [...plan.toAdd, ...made];
     if (!album) {
-      if (remote.length === 0) return { phase: "done", added: 0, total: 0 };
+      if (ids.length === 0) return { phase: "done", added: 0, total: 0, blank: blank.size };
       album = { id: newId(), title: FAMILY_ALBUM_TITLE, story: FAMILY_ALBUM_STORY, photoIds: ids, coverId: ids[0], createdBy: me.id, createdAt: Date.now(), source: "drive" };
       await store.putAlbum(album);
     } else if (ids.length) await store.addToAlbum(album.id, ids);
     if (made.length) await store.log(me.id, "brought in from Google Drive:", plural(made.length, "photo"));
-    return { phase: "done", added: made.length, total: remote.length };
+    return { phase: "done", added: made.length, total: remote.length, blank: remote.filter((r) => blank.has(r.id)).length };
   };
   // Two tabs opening at once must not both add the same pictures.
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
@@ -78,7 +120,7 @@ export function FamilyAlbumBar() {
     : state.phase === "adding" ? `Adding ${state.added} of ${state.total} new photos`
     : state.phase === "unavailable" ? state.message
     : state.phase === "done" && state.added ? `${plural(state.added, "new photo")} added from Google Drive`
-    : "These photos come from the family's Google Drive folder. New scans dropped there appear here.";
+    : "These photos come from the family's Google Drive folder. New scans dropped there appear here." + (state.blank ? ` ${plural(state.blank, "blank page")} left out.` : "");
   return (
     <div className="fpa-drivebar" role="status" data-state={state.phase === "unavailable" ? "error" : undefined}>
       <Icon name={state.phase === "unavailable" ? "alert" : "folder-shared"} />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byName, isLinked, linkedHash, linkedSrc, planSync, sized, titleOf, yearInName } from "./familyAlbum.ts";
+import { byName, driveIdOf, isLinked, looksBlank, linkedHash, linkedSrc, planSync, sized, titleOf, yearInName } from "./familyAlbum.ts";
 
 test("new Drive pictures are linked once, and duplicates in the listing are ignored", () => {
   const remote = [{ id: "a", name: "a.jpg" }, { id: "b", name: "b.jpg" }, { id: "a", name: "a.jpg" }];
@@ -38,4 +38,14 @@ test("scanner file names give a plain title, no year, and sort by page", () => {
   assert.equal(titleOf("Scan Dec 12, 2026 at 12.13 PM.jpg"), "Scan");
   const sorted = ["page 10.jpg", "page 2.jpg", "page 1.jpg"].map((n) => ({ name: "Scan Dec 12, 2026 at 12.13 PM " + n })).sort(byName);
   assert.deepEqual(sorted.map((s) => titleOf(s.name)), ["Scan, page 1", "Scan, page 2", "Scan, page 10"]);
+});
+test("blank scanned pages are told apart from photos, and left out of a sync", () => {
+  // Measured on the family's real folder: blank pages 250 to 255 with spread 0 to 11; photo pages 88 to 132 with spread 29 to 50.
+  for (const [m, s] of [[253, 3], [254, 2], [250, 11], [255, 0]]) assert.equal(looksBlank(m, s), true);
+  for (const [m, s] of [[104, 47], [88, 29], [132, 50], [236, 40], [200, 5]]) assert.equal(looksBlank(m, s), false);
+  const remote = [{ id: "a", name: "a.jpg" }, { id: "blank", name: "b.jpg" }];
+  const plan = planSync(remote, [{ id: "p9", hash: linkedHash("blank") }], { photoIds: [] }, new Set(["blank"]));
+  assert.deepEqual(plan.toLink.map((r) => r.id), ["a"]);
+  assert.deepEqual(plan.toAdd, []);
+  assert.equal(driveIdOf({ hash: linkedHash("abc") }), "abc");
 });
