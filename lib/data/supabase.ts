@@ -1,3 +1,4 @@
+import { sized } from "./familyAlbum.ts";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
 import type { Activity, Album, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
@@ -22,6 +23,7 @@ const toPhoto = (r: Row): Photo => ({
   id: r.id, title: r.title ?? "Untitled", story: r.story ?? undefined, takenYear: r.taken_year ?? undefined, place: r.place ?? undefined,
   folder: r.folder_name ?? "", uploadedBy: r.uploaded_by, createdAt: Date.parse(r.created_at), bytes: r.bytes ?? 0, width: r.width ?? 0, height: r.height ?? 0,
   hash: r.content_hash, needsReview: r.needs_review, favouriteBy: r.favourite_by ?? [], people: r.people ?? [],
+  ...(r.external_src ? { src: r.external_src as string } : {}),
 });
 
 /**
@@ -111,15 +113,15 @@ export class SupabaseStore implements ArchiveStore {
     await this.putPeople(relinked); this.changed("people");
   }
   async listAlbums(): Promise<Album[]> {
-    const { data, error } = await this.client.from("albums").select("id, title, story, cover_photo_id, created_by, created_at, album_photos(photo_id, position)").eq("family_id", this.familyId).order("created_at");
+    const { data, error } = await this.client.from("albums").select("id, title, story, cover_photo_id, created_by, created_at, source, album_photos(photo_id, position)").eq("family_id", this.familyId).order("created_at");
     if (error) throw error;
     return (data ?? []).map((a: Row) => ({
-      id: a.id, title: a.title, story: a.story ?? undefined, coverId: a.cover_photo_id ?? undefined, createdBy: a.created_by, createdAt: Date.parse(a.created_at),
+      id: a.id, title: a.title, story: a.story ?? undefined, coverId: a.cover_photo_id ?? undefined, createdBy: a.created_by, createdAt: Date.parse(a.created_at), ...(a.source === "drive" ? { source: "drive" as const } : {}),
       photoIds: [...(a.album_photos ?? [])].sort((x: Row, y: Row) => x.position - y.position).map((x: Row) => x.photo_id),
     }));
   }
   async putAlbum(album: Album) {
-    const up = await this.client.from("albums").upsert({ id: album.id, family_id: this.familyId, title: album.title, story: album.story ?? null, cover_photo_id: album.coverId ?? null, created_by: album.createdBy });
+    const up = await this.client.from("albums").upsert({ id: album.id, family_id: this.familyId, title: album.title, story: album.story ?? null, cover_photo_id: album.coverId ?? null, created_by: album.createdBy, source: album.source ?? null });
     if (up.error) throw up.error;
     const gone = await this.client.from("album_photos").delete().eq("album_id", album.id); if (gone.error) throw gone.error;
     if (album.photoIds.length) { const add = await this.client.from("album_photos").insert(album.photoIds.map((photo_id, position) => ({ album_id: album.id, photo_id, position }))); if (add.error) throw add.error; }
@@ -168,6 +170,17 @@ export class SupabaseStore implements ArchiveStore {
     }).select().single();
     if (error) throw error; return toPhoto(data);
   }
+  async linkPhoto(meta: NewPhoto, src: string) {
+    const { data, error } = await this.client.from("photos").insert({
+      family_id: this.familyId, uploaded_by: meta.uploadedBy, storage_path: "external/" + meta.hash, external_src: src, title: meta.title, folder_name: meta.folder,
+      taken_year: meta.takenYear ?? null, place: meta.place ?? null, bytes: meta.bytes, width: meta.width, height: meta.height, content_hash: meta.hash, needs_review: meta.needsReview,
+    }).select().single();
+    if (error) throw error; return toPhoto(data);
+  }
+  async tagSelf(photoId: string, _name: string, on: boolean) {
+    // The database adds or removes the caller's own profile name, so the name sent here is not trusted.
+    const { error } = await this.client.rpc("tag_me", { photo: photoId, tagged: on }); if (error) throw error;
+  }
   async updatePhoto(id: string, patch: Partial<Photo>) {
     const row: Row = {};
     if ("title" in patch) row.title = patch.title; if ("story" in patch) row.story = patch.story; if ("place" in patch) row.place = patch.place;
@@ -187,6 +200,7 @@ export class SupabaseStore implements ArchiveStore {
     if (data) await this.client.storage.from(BUCKET).remove([data.storage_path, data.thumb_path].filter(Boolean));
   }
   async photoUrl(photo: Photo, size: "thumb" | "full") {
+    if (photo.src) return sized(photo.src, size);
     const path = `${this.familyId}/${photo.hash}/${size === "thumb" ? "thumb.webp" : "original"}`;
     const { data } = await this.client.storage.from(BUCKET).createSignedUrl(path, 3600);
     return data?.signedUrl ?? "";

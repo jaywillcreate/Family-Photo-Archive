@@ -8,10 +8,11 @@ import { initialsOf } from "@/lib/data/profile";
 import type { Photo } from "@/lib/data/types";
 import { AlbumDialog, PhotoPicker, useAlbumRules } from "./AlbumParts";
 import { Avatar, PhotoImage, useArchive, useLive } from "./ArchiveProvider";
+import { FamilyAlbumBar } from "./FamilyAlbum";
 import { Empty, placeYear, plural } from "./parts";
 import Uploader from "./Uploader";
 
-type Filter = "all" | "favourites" | "unnamed";
+type Filter = "all" | "me" | "favourites" | "unnamed";
 // How the wall is laid out: the spans repeat every seven photos.
 const SPANS = [{ c: 5, r: 3 }, { c: 4, r: 2 }, { c: 3, r: 2 }, { c: 3, r: 1 }, { c: 4, r: 1 }, { c: 4, r: 2 }, { c: 3, r: 2 }];
 
@@ -29,8 +30,8 @@ export default function AlbumView({ id }: { id: string }) {
   const album = albums?.find((a) => a.id === id);
   const inside = useMemo(() => (album ? (album.photoIds.map((p) => all?.find((x) => x.id === p)).filter(Boolean) as Photo[]) : []), [album, all]);
   const names = useMemo(() => { const n = new Map<string, number>(); for (const p of inside) for (const who of p.people) n.set(who, (n.get(who) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1]); }, [inside]);
-  const shown = useMemo(() => inside.filter((p) => (filter === "all" || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "unnamed" && p.people.length === 0)) && (!person || p.people.includes(person)))
-    .sort((a, b) => (oldest ? (a.takenYear ?? 9999) - (b.takenYear ?? 9999) : (b.takenYear ?? 0) - (a.takenYear ?? 0))), [inside, filter, person, oldest, me.id]);
+  const shown = useMemo(() => inside.filter((p) => (filter === "all" || (filter === "me" && p.people.includes(me.name)) || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "unnamed" && p.people.length === 0)) && (!person || p.people.includes(person)))
+    .sort((a, b) => (oldest ? (a.takenYear ?? 9999) - (b.takenYear ?? 9999) : (b.takenYear ?? 0) - (a.takenYear ?? 0))), [inside, filter, person, oldest, me.id, me.name]);
 
   if (albums === undefined || all === undefined) return <main id="main" style={{ padding: "var(--space-6) var(--gutter)", flex: 1 }}><div className="fpa-skel" style={{ height: 420 }} /></main>;
   if (!album) return <main id="main" style={{ padding: "var(--space-7) var(--gutter)", flex: 1 }}><Empty icon="album" title="Album not found"><p>It may have been deleted. Its photos are still in the library.</p><Link className="fpa-btn fpa-btn--ink" href="/albums"><Icon name="arrow-left" />All albums</Link></Empty></main>;
@@ -40,6 +41,8 @@ export default function AlbumView({ id }: { id: string }) {
   const span = years.length ? (Math.min(...years) === Math.max(...years) ? String(years[0]) : `${Math.min(...years)} to ${Math.max(...years)}`) : "Undated";
   const by = members.find((m) => m.id === album.createdBy);
   const take = (p: Photo) => ui.run(async () => { await store.removeFromAlbum(album.id, [p.id]); ui.toast(`"${p.title}" was taken out of the album. It is still in the library.`); }, "The photo was not removed");
+  const mine = (p: Photo) => p.people.includes(me.name);
+  const tagMe = (p: Photo) => ui.run(async () => { const on = !mine(p); await store.tagSelf(p.id, me.name, on); ui.toast(on ? `"${p.title}" is now on your profile` : `"${p.title}" was taken off your profile`); }, "Your name was not saved");
   const setCover = (p: Photo) => ui.run(async () => { await store.putAlbum({ ...album, coverId: p.id }); ui.toast("Cover changed"); }, "The cover was not changed");
   async function remove() {
     if (!(await ui.confirm({ title: `Delete "${album!.title}"?`, confirm: "Delete album", danger: true, body: <p style={{ margin: 0 }}>The album and its story are deleted. Its {plural(inside.length, "photo")} stay in the library and in any other album.</p> }))) return;
@@ -73,8 +76,9 @@ export default function AlbumView({ id }: { id: string }) {
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", padding: "var(--space-5) var(--gutter) var(--space-6)" }}>
+        {album.source === "drive" ? <FamilyAlbumBar /> : null}
         <div className="fpa-row">
-          {chip("all", "All", "grid")}{chip("favourites", "Favourites", "star")}{chip("unnamed", "Nobody named", "face")}
+          {chip("all", "All", "grid")}{chip("me", "Photos of me", "person")}{chip("favourites", "Favourites", "star")}{chip("unnamed", "Nobody named", "face")}
           {person ? <button className="fpa-chip" aria-pressed="true" onClick={() => setPerson(undefined)}><Icon name="person" className="fpa-icon--sm" />{person}<Icon name="close" className="fpa-icon--sm" /></button> : null}
           <span className="fpa-spacer" />
           <span role="status" style={{ fontSize: 13, color: "var(--ink-muted)" }}>{plural(shown.length, "photo")}</span>
@@ -87,6 +91,7 @@ export default function AlbumView({ id }: { id: string }) {
               <div key={p.id} className="fpa-tile" style={{ ["--c" as string]: s.c, ["--r" as string]: s.r, ["--cm" as string]: s.c > 4 ? 6 : 3, ["--rm" as string]: s.r > 2 ? 3 : 2, ["--cs" as string]: i % 5 === 0 ? 2 : 1, ["--rs" as string]: i % 5 === 0 ? 2 : 1 }}>
                 <Link href={"/photos/" + p.id} aria-label={"Open " + p.title} style={{ display: "flex", flex: 1, minWidth: 0 }}><PhotoImage photo={p} style={{ aspectRatio: "auto", height: "100%" }} /></Link>
                 <span className="fpa-tile__cap"><span style={{ minWidth: 0 }}><b>{p.title}</b><small>{placeYear(p)}</small></span></span>
+                <button className="fpa-tile__me" aria-pressed={mine(p)} aria-label={mine(p) ? `You are in ${p.title}. Remove your name` : `That's me in ${p.title}`} onClick={() => tagMe(p)}><Icon name={mine(p) ? "check" : "person-add"} className="fpa-icon--sm" />{mine(p) ? "You're in this" : "That's me"}</button>
                 {editable ? <span className="fpa-tile__tools">
                   {album.coverId !== p.id ? <button aria-label={`Make ${p.title} the cover`} title="Make cover" onClick={() => setCover(p)}><Icon name="star" className="fpa-icon--sm" /></button> : null}
                   <button aria-label={`Take ${p.title} out of the album`} title="Take out of album" onClick={() => take(p)}><Icon name="close" className="fpa-icon--sm" /></button>

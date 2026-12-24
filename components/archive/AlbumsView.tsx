@@ -5,6 +5,7 @@ import { useState } from "react";
 import Icon from "@/components/Icon";
 import { AlbumDialog, useAlbumRules } from "./AlbumParts";
 import { PhotoImage, useArchive, useLive } from "./ArchiveProvider";
+import { FamilyAlbumAuto } from "./FamilyAlbum";
 import { Empty, plural } from "./parts";
 
 const TONES = [["sun", "on-sun"], ["mint", "on-mint"], ["hibiscus", "on-hibiscus"], ["ember", "on-ember"], ["forest", "on-forest"]];
@@ -39,7 +40,7 @@ export default function AlbumsView() {
               const cover = inside.find((p) => p.id === a.coverId) ?? inside[0], by = members.find((m) => m.id === a.createdBy), [bg, fg] = TONES[i % TONES.length];
               const years = inside.map((p) => p.takenYear).filter(Boolean) as number[];
               return (
-                <Link key={a.id} href={"/albums/" + a.id} className="fpa-albumcard" style={{ ["--card" as string]: `var(--${bg})`, ["--on-card" as string]: `var(--${fg})` }}>
+                <Link key={a.id} href={a.source === "drive" ? "/albums/family-album" : "/albums/" + a.id} className="fpa-albumcard" style={{ ["--card" as string]: `var(--${bg})`, ["--on-card" as string]: `var(--${fg})` }}>
                   <div className="fpa-albumcard__cover">
                     {cover ? <PhotoImage photo={cover} alt="" style={{ aspectRatio: "auto", height: "100%" }} /> : <div className="fpa-pat fpa-pat--fan fpa-pat--on-dark" style={{ height: "100%", background: "var(--stage)" }} />}
                     <span className="fpa-badge" style={{ position: "absolute", right: 8, top: 8, background: "var(--stage)", color: "var(--sun)" }}>{a.photoIds.length}</span>
@@ -47,7 +48,7 @@ export default function AlbumsView() {
                   </div>
                   <div className="fpa-albumcard__foot">
                     <div className="fpa-shout" style={{ fontSize: 20, lineHeight: "24px", overflowWrap: "anywhere" }}>{a.title}</div>
-                    <div style={{ fontSize: 13, lineHeight: "18px", fontWeight: 400 }}>{[years.length ? (Math.min(...years) === Math.max(...years) ? String(years[0]) : `${Math.min(...years)} to ${Math.max(...years)}`) : null, plural(a.photoIds.length, "photo"), by ? "by " + by.name.split(/\s+/)[0] : null].filter(Boolean).join(" · ")}</div>
+                    <div style={{ fontSize: 13, lineHeight: "18px", fontWeight: 400 }}>{[years.length ? (Math.min(...years) === Math.max(...years) ? String(years[0]) : `${Math.min(...years)} to ${Math.max(...years)}`) : null, plural(a.photoIds.length, "photo"), a.source === "drive" ? "from Google Drive" : by ? "by " + by.name.split(/\s+/)[0] : null].filter(Boolean).join(" · ")}</div>
                   </div>
                 </Link>
               );
@@ -55,6 +56,7 @@ export default function AlbumsView() {
           </div>
         )}
       </section>
+      <FamilyAlbumAuto />
       {adding ? <AlbumDialog albums={list} onClose={() => setAdding(false)} onSaved={(a) => router.push("/albums/" + a.id)} /> : null}
     </main>
   );

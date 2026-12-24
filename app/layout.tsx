@@ -8,7 +8,7 @@ import { THEME_SCRIPT, UiProvider } from "@/components/ui/Feedback";
 
 export const metadata: Metadata = {
   title: { default: "Family Photo Archive", template: "%s | Family Photo Archive" },
-  description: "The Persaud and Khan family archive: photos, albums, stories and the family tree.",
+  description: "The Persaud and Mohammad family archive: photos, albums, stories and the family tree.",
 };
 export const viewport: Viewport = {
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#fffce8" }, { media: "(prefers-color-scheme: dark)", color: "#0d0c08" }],

@@ -1,0 +1,39 @@
+import type { Album, Photo } from "./types.ts";
+
+/** One picture in the shared Google Drive folder, as the site's own listing route returns it. */
+export type RemotePhoto = { id: string; name: string; width?: number; height?: number; bytes?: number; year?: number };
+export type RemoteListing = { source: "api" | "public-page"; folderId: string; photos: RemotePhoto[] };
+
+export const FAMILY_ALBUM_TITLE = "Family Album";
+export const FAMILY_ALBUM_STORY = "Scans from the family's shared Google Drive folder. Open a photo and choose That's me to add it to your profile.";
+export const FAMILY_ALBUM_FOLDER = "Family Album";
+const IMG = "/api/family-album/img/";
+
+/** A Drive picture is kept in the archive as a photo record that points at the folder, not as a copy. */
+export const linkedHash = (driveId: string) => "drive:" + driveId;
+export const linkedSrc = (driveId: string) => IMG + encodeURIComponent(driveId);
+export const isLinked = (p: Pick<Photo, "hash">) => p.hash.startsWith("drive:");
+/** The address to show for a photo that has `src`: linked pictures come in two sizes, plain files in one. */
+export const sized = (src: string, size: "thumb" | "full") => (src.startsWith(IMG) ? `${src}?w=${size === "thumb" ? 640 : 2000}` : src);
+
+export const titleOf = (fileName: string) => fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+/** A year written in the file name, such as "Wedding 1974.jpg". Scans rarely carry a date any other way. */
+export function yearInName(fileName: string, thisYear = new Date().getFullYear()): number | undefined {
+  const found = fileName.replace(/\.[^.]+$/, "").match(/(?<!\d)(18[5-9]\d|19\d\d|20\d\d)(?!\d)/);
+  const y = found ? Number(found[1]) : undefined;
+  return y && y <= thisYear ? y : undefined;
+}
+
+/**
+ * Works out what a sync has to do: which Drive pictures have no record yet, and which records are
+ * missing from the album. Pictures removed from the folder are left alone, so tags and comments on them survive.
+ */
+export function planSync(remote: readonly RemotePhoto[], photos: readonly Pick<Photo, "id" | "hash">[], album?: Pick<Album, "photoIds">) {
+  const have = new Map(photos.map((p) => [p.hash, p.id]));
+  const seen = new Set<string>();
+  const unique = remote.filter((r) => r.id && !seen.has(r.id) && seen.add(r.id));
+  const toLink = unique.filter((r) => !have.has(linkedHash(r.id)));
+  const inAlbum = new Set(album?.photoIds ?? []);
+  const toAdd = unique.map((r) => have.get(linkedHash(r.id))).filter((id): id is string => !!id && !inAlbum.has(id));
+  return { toLink, toAdd };
+}

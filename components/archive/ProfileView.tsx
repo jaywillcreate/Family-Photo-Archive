@@ -1,4 +1,5 @@
 "use client";
+import { isLinked } from "@/lib/data/familyAlbum";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -60,7 +61,7 @@ export default function ProfileView({ id }: { id?: string }) {
   const member = id ? members.find((m) => m.id === id) : me;
   const sets = useMemo(() => {
     const all = photos ?? [];
-    return member ? { of: all.filter((p) => p.people.includes(member.name)), uploads: all.filter((p) => p.uploadedBy === member.id), favourites: all.filter((p) => p.favouriteBy.includes(member.id)) } : { of: [], uploads: [], favourites: [] };
+    return member ? { of: all.filter((p) => p.people.includes(member.name)), uploads: all.filter((p) => p.uploadedBy === member.id && !isLinked(p)), favourites: all.filter((p) => p.favouriteBy.includes(member.id)) } : { of: [], uploads: [], favourites: [] };
   }, [photos, member]);
 
   if (!member) return (

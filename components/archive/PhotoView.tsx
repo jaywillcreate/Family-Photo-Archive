@@ -66,6 +66,8 @@ export default function PhotoView({ id }: { id: string }) {
     const ok = await ui.run(async () => { await store.deletePhoto(id); await store.log(me.id, "deleted", photo!.title); return true; }, "The photo was not deleted");
     if (ok) { ui.toast("Photo deleted"); router.push("/portal/library"); }
   }
+  const inIt = photo.people.includes(me.name);
+  const tagMe = () => ui.run(async () => { await store.tagSelf(id, me.name, !inIt); ui.toast(inIt ? "This photo was taken off your profile" : "This photo is now on your profile"); }, "Your name was not saved");
   const tag = (name: string) => ui.run(() => store.updatePhoto(id, { people: photo.people.includes(name) ? photo.people.filter((p) => p !== name) : [...photo.people, name] }), "The name was not saved");
   const favourite = () => ui.run(() => store.updatePhoto(id, { favouriteBy: mine ? photo.favouriteBy.filter((x) => x !== me.id) : [...photo.favouriteBy, me.id] }), "The favourite was not saved");
   const download = () => ui.run(async () => {
@@ -121,7 +123,7 @@ export default function PhotoView({ id }: { id: string }) {
       </section>
       <section style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-7)", padding: "var(--space-7) var(--gutter)" }}>
         <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-          <div className="fpa-overline">In this photo</div>
+          <div className="fpa-row" style={{ justifyContent: "space-between" }}><div className="fpa-overline">In this photo</div><button className="fpa-btn fpa-btn--sm" aria-pressed={inIt} onClick={tagMe}><Icon name={inIt ? "check" : "person-add"} className="fpa-icon--sm" />{inIt ? "You're in this photo" : "That's me"}</button></div>
           <div className="fpa-row">{(editable ? names : photo.people).map((n) => <button key={n} className="fpa-chip" aria-pressed={photo.people.includes(n)} disabled={!editable} onClick={() => tag(n)}><Icon name="person" className="fpa-icon--sm" />{n}</button>)}</div>
           {!editable && photo.people.length === 0 ? <p style={{ margin: 0 }}>Nobody is named yet.</p> : null}
           {editable ? <p className="fpa-hint" style={{ margin: 0 }}>Choose a name to add or remove it. Missing someone? <Link href="/tree">Add them to the family tree</Link> first.</p> : null}

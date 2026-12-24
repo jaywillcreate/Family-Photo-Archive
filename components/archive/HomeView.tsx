@@ -39,7 +39,7 @@ export default function HomeView() {
         <Flower size={320} style={{ right: -160, top: -170, transform: "rotate(30deg)" }} />
         <div style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "var(--space-5) var(--space-7)", padding: "0 var(--gutter)" }}>
           <div style={{ flex: "999 1 520px", minWidth: 0 }}>
-            <div className="fpa-overline" style={{ color: "var(--on-sun)" }}>The Persaud and Khan family, since 1958</div>
+            <div className="fpa-overline" style={{ color: "var(--on-sun)" }}>Persaud and Mohammad Family</div>
             <h1 className="fpa-shout" style={{ margin: "var(--space-3) 0 0", fontSize: "clamp(44px, 8.4cqi, 116px)", lineHeight: 0.96, letterSpacing: "-0.04em", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.06em 0.2em" }}>
               <span>Every</span>
               {photos[0] ? <span style={{ display: "inline-flex", width: "1.7em", height: "0.72em", border: "6px solid var(--stage)", background: "var(--stage)", boxSizing: "border-box" }}><PhotoImage photo={photos[0]} alt="" style={{ aspectRatio: "auto", height: "100%" }} /></span> : null}
