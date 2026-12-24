@@ -49,8 +49,9 @@ export function planSync(remote: readonly RemotePhoto[], photos: readonly Pick<P
 
 /**
  * A scanned album has empty pages and the backs of pages. `mean` is the picture's average brightness (0 to 255)
- * and `spread` how much it varies. A blank page is nearly white all over; the darkest real scan measured was far below this.
+ * and `spread` how much it varies. A blank page is one flat tone, nearly white or nearly black (albums have black pages too).
+ * In the family's folder the blanks measured a spread of 0 to 11 and every real page 29 or more.
  */
-export const looksBlank = (mean: number, spread: number) => mean > 235 && spread < 16;
+export const looksBlank = (mean: number, spread: number) => spread < 16 && (mean > 235 || mean < 30);
 /** The Drive file id a linked photo points at. */
 export const driveIdOf = (p: Pick<Photo, "hash">) => p.hash.slice("drive:".length);

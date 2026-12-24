@@ -44,13 +44,13 @@ function measure(driveId: string): Promise<[number, number] | null> {
 
 /** Finds the empty pages among the scans. Each picture is looked at once per browser and the answer remembered. */
 async function findBlank(ids: string[]): Promise<Set<string>> {
-  const blank = readSet("fpa-drive-blank"), checked = readSet("fpa-drive-checked");
+  const blank = readSet("fpa-drive-blank-v2"), checked = readSet("fpa-drive-checked-v2");
   const todo = ids.filter((id) => !checked.has(id));
   for (let i = 0; i < todo.length; i += 6) {
     const batch = todo.slice(i, i + 6), results = await Promise.all(batch.map(measure));
     batch.forEach((id, k) => { const r = results[k]; if (!r) return; checked.add(id); if (looksBlank(r[0], r[1])) blank.add(id); });
   }
-  if (todo.length) { writeSet("fpa-drive-blank", blank); writeSet("fpa-drive-checked", checked); }
+  if (todo.length) { writeSet("fpa-drive-blank-v2", blank); writeSet("fpa-drive-checked-v2", checked); }
   return blank;
 }
 

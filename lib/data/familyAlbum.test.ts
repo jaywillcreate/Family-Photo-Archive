@@ -41,8 +41,8 @@ test("scanner file names give a plain title, no year, and sort by page", () => {
 });
 test("blank scanned pages are told apart from photos, and left out of a sync", () => {
   // Measured on the family's real folder: blank pages 250 to 255 with spread 0 to 11; photo pages 88 to 132 with spread 29 to 50.
-  for (const [m, s] of [[253, 3], [254, 2], [250, 11], [255, 0]]) assert.equal(looksBlank(m, s), true);
-  for (const [m, s] of [[104, 47], [88, 29], [132, 50], [236, 40], [200, 5]]) assert.equal(looksBlank(m, s), false);
+  for (const [m, s] of [[253, 3], [254, 2], [250, 11], [255, 0], [13, 5]]) assert.equal(looksBlank(m, s), true);
+  for (const [m, s] of [[104, 47], [88, 29], [64, 29], [132, 50], [236, 40], [200, 5], [20, 30]]) assert.equal(looksBlank(m, s), false);
   const remote = [{ id: "a", name: "a.jpg" }, { id: "blank", name: "b.jpg" }];
   const plan = planSync(remote, [{ id: "p9", hash: linkedHash("blank") }], { photoIds: [] }, new Set(["blank"]));
   assert.deepEqual(plan.toLink.map((r) => r.id), ["a"]);

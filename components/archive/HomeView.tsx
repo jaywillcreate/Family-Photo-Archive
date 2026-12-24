@@ -1,4 +1,5 @@
 "use client";
+import { FamilyAlbumAuto } from "./FamilyAlbum";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/Icon";
@@ -35,6 +36,7 @@ export default function HomeView() {
 
   return (
     <main id="main" style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <FamilyAlbumAuto />
       <section className="fpa-pat fpa-pat--louvre fpa-pat--on-color" style={{ position: "relative", overflow: "hidden", backgroundColor: "var(--sun)", color: "var(--on-sun)", marginTop: "var(--space-4)", paddingTop: "var(--space-7)" }}>
         <Flower size={320} style={{ right: -160, top: -170, transform: "rotate(30deg)" }} />
         <div style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "var(--space-5) var(--space-7)", padding: "0 var(--gutter)" }}>
