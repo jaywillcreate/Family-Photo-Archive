@@ -14,11 +14,20 @@ export const linkedHash = (driveId: string) => "drive:" + driveId;
 export const linkedSrc = (driveId: string) => IMG + encodeURIComponent(driveId);
 export const isLinked = (p: Pick<Photo, "hash">) => p.hash.startsWith("drive:");
 /** The address to show for a photo that has `src`: linked pictures come in two sizes, plain files in one. */
+/** File names in the order a person expects: page 2 before page 10. */
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
 export const sized = (src: string, size: "thumb" | "full") => (src.startsWith(IMG) ? `${src}?w=${size === "thumb" ? 640 : 2000}` : src);
 
-export const titleOf = (fileName: string) => fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+/** Scanner apps name files by when the scan was made ("Scan Dec 12, 2026 at 12.13 PM page 4.jpg"), which says nothing about the photo. */
+const scannerName = (fileName: string) => /^(scan|scanned|img|image|doc|document|camscanner|adobe scan)\b/i.test(fileName.trim()) || /\b\d{1,2}[.:]\d{2}\s?(am|pm)\b/i.test(fileName);
+export function titleOf(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "");
+  if (scannerName(fileName)) { const page = base.match(/\bpage\s*(\d+)\s*$/i); return page ? `Scan, page ${Number(page[1])}` : "Scan"; }
+  return base.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+}
 /** A year written in the file name, such as "Wedding 1974.jpg". Scans rarely carry a date any other way. */
 export function yearInName(fileName: string, thisYear = new Date().getFullYear()): number | undefined {
+  if (scannerName(fileName)) return undefined;
   const found = fileName.replace(/\.[^.]+$/, "").match(/(?<!\d)(18[5-9]\d|19\d\d|20\d\d)(?!\d)/);
   const y = found ? Number(found[1]) : undefined;
   return y && y <= thisYear ? y : undefined;

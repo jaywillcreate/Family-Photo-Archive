@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isLinked, linkedHash, linkedSrc, planSync, sized, titleOf, yearInName } from "./familyAlbum.ts";
+import { byName, isLinked, linkedHash, linkedSrc, planSync, sized, titleOf, yearInName } from "./familyAlbum.ts";
 
 test("new Drive pictures are linked once, and duplicates in the listing are ignored", () => {
   const remote = [{ id: "a", name: "a.jpg" }, { id: "b", name: "b.jpg" }, { id: "a", name: "a.jpg" }];
@@ -30,4 +30,12 @@ test("titles and years are read from file names", () => {
   assert.equal(yearInName("IMG_20481234.jpg"), undefined);
   assert.equal(yearInName("scan 0147.tif"), undefined);
   assert.equal(yearInName("party 2090.jpg", 2026), undefined);
+});
+test("scanner file names give a plain title, no year, and sort by page", () => {
+  const name = "Scan Dec 12, 2026 at 12.13 PM page 10.jpg";
+  assert.equal(titleOf(name), "Scan, page 10");
+  assert.equal(yearInName(name, 2026), undefined);
+  assert.equal(titleOf("Scan Dec 12, 2026 at 12.13 PM.jpg"), "Scan");
+  const sorted = ["page 10.jpg", "page 2.jpg", "page 1.jpg"].map((n) => ({ name: "Scan Dec 12, 2026 at 12.13 PM " + n })).sort(byName);
+  assert.deepEqual(sorted.map((s) => titleOf(s.name)), ["Scan, page 1", "Scan, page 2", "Scan, page 10"]);
 });

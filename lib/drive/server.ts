@@ -1,5 +1,5 @@
 import type { RemoteListing, RemotePhoto } from "../data/familyAlbum.ts";
-import { yearInName } from "../data/familyAlbum.ts";
+import { byName, yearInName } from "../data/familyAlbum.ts";
 
 /**
  * Reads the family's shared Google Drive folder. Runs on the server only: the API key never reaches a browser.
@@ -82,7 +82,7 @@ export function listFolder(fresh = false): Promise<RemoteListing> {
   if (!fresh && cached && Date.now() - cached.at < TTL) return Promise.resolve(cached.value);
   pending ??= (async () => {
     const key = KEY();
-    const value: RemoteListing = { source: key ? "api" : "public-page", folderId: FOLDER_ID, photos: key ? await listWithKey(key) : await listPublicPage() };
+    const value: RemoteListing = { source: key ? "api" : "public-page", folderId: FOLDER_ID, photos: (key ? await listWithKey(key) : await listPublicPage()).sort(byName) };
     cached = { at: Date.now(), value };
     return value;
   })().finally(() => { pending = undefined; });
