@@ -89,12 +89,23 @@ export function listFolder(fresh = false): Promise<RemoteListing> {
   return pending;
 }
 
-/** One picture from the folder at a set width. Only files that are in the listing are served. */
+/** Where Google itself serves a public file's preview. A browser can load this directly. */
+export const googleThumb = (id: string, width: number) => `${PUBLIC}/thumbnail?id=${encodeURIComponent(id)}&sz=w${width}`;
+
+const isImage = (r: Response) => r.ok && (r.headers.get("content-type") ?? "").startsWith("image/");
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * One picture from the folder at a set width, fetched by the server so it can be cached at the edge.
+ * Google limits how fast one address may ask for previews, and a page of scans asks for many at once,
+ * so a refusal is retried once and then reported as "busy": the caller sends the browser to Google instead.
+ */
 export async function fetchImage(id: string, width: number): Promise<Response> {
-  const { photos } = await listFolder();
-  if (!photos.some((p) => p.id === id)) throw new DriveError("That picture is not in the family folder.", 404);
-  const isImage = (r: Response) => r.ok && (r.headers.get("content-type") ?? "").startsWith("image/");
-  let res = await fetch(`${PUBLIC}/thumbnail?id=${encodeURIComponent(id)}&sz=w${width}`, { cache: "no-store", redirect: "follow" });
+  let listed: boolean | undefined;
+  try { listed = (await listFolder()).photos.some((p) => p.id === id); } catch { listed = undefined; }
+  if (listed === false) throw new DriveError("That picture is not in the family folder.", 404);
+  let res = await fetch(googleThumb(id, width), { cache: "no-store", redirect: "follow" });
+  if (!isImage(res) && (res.status === 429 || res.status >= 500)) { await pause(400 + Math.random() * 400); res = await fetch(googleThumb(id, width), { cache: "no-store", redirect: "follow" }); }
   const key = KEY();
   if (!isImage(res) && key) {
     // Second route: ask the API for the file's own preview address and request the width from that.
@@ -102,6 +113,6 @@ export async function fetchImage(id: string, width: number): Promise<Response> {
     const link = meta.ok ? ((await meta.json()) as { thumbnailLink?: string }).thumbnailLink : undefined;
     if (link) res = await fetch(link.replace(/=s\d+(-[a-z]+)?$/i, `=w${width}`), { cache: "no-store" });
   }
-  if (!isImage(res)) throw new DriveError("Google Drive did not return the picture.", 502);
+  if (!isImage(res)) throw new DriveError("Google Drive did not return the picture to the server.", 503);
   return res;
 }

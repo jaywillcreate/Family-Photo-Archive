@@ -1,4 +1,4 @@
-import { DriveError, WIDTHS, fetchImage } from "@/lib/drive/server";
+import { DriveError, WIDTHS, fetchImage, googleThumb } from "@/lib/drive/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       "X-Content-Type-Options": "nosniff",
     } });
   } catch (e) {
+    // The server could not get it (usually Google limiting the server's address): let the visitor's own browser ask Google.
+    if (!(e instanceof DriveError) || e.status !== 404)
+      return new Response(null, { status: 302, headers: { Location: googleThumb(id, width), "Cache-Control": "public, max-age=300", "Referrer-Policy": "no-referrer" } });
     return new Response(e instanceof DriveError ? e.message : "The picture could not be loaded.", { status: e instanceof DriveError ? e.status : 502, headers: { "Cache-Control": "no-store" } });
   }
 }
