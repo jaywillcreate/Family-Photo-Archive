@@ -137,7 +137,7 @@ export function PhotoImage({ photo, size = "thumb", alt, style }: { photo: Photo
   if (!url || broken) return <div className={"fpa-ph" + (broken ? "" : " fpa-skel")} data-tone="stage" style={{ width: "100%", aspectRatio: "4 / 3", display: "grid", placeItems: "center", ...style }}>{broken ? <Icon name="photo" /> : null}</div>;
   // Signed and object URLs cannot go through the Next image optimiser, so a plain img with lazy loading is used.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={alt ?? photo.title} loading="lazy" decoding="async" onError={() => setBroken(true)} style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover", background: "var(--stage)", ...style }} />;
+  return <img src={url} alt={alt ?? photo.title} referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={() => setBroken(true)} style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover", background: "var(--stage)", ...style }} />;
 }
 
 export function Avatar({ member, small, size }: { member: Pick<Member, "name" | "initials" | "tone" | "avatar">; small?: boolean; size?: "sm" | "lg" | "xl" }) {

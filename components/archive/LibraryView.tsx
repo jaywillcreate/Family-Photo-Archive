@@ -1,4 +1,5 @@
 "use client";
+import { isLinked } from "@/lib/data/familyAlbum";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -36,7 +37,7 @@ export default function LibraryView({ initialFilter = "all", heading = "The libr
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = photos.filter((p) =>
-      (filter === "all" || (filter === "review" && p.needsReview) || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "mine" && p.uploadedBy === me.id) || (filter === "unnamed" && p.people.length === 0)) &&
+      (filter === "all" || (filter === "review" && p.needsReview) || (filter === "favourites" && p.favouriteBy.includes(me.id)) || (filter === "mine" && p.uploadedBy === me.id && !isLinked(p)) || (filter === "unnamed" && p.people.length === 0)) &&
       (!from || (p.takenYear !== undefined && p.takenYear >= from)) && (!to || (p.takenYear !== undefined && p.takenYear <= to)) &&
       (!q || [p.title, p.place, String(p.takenYear ?? ""), p.story, ...p.people].join(" ").toLowerCase().includes(q)));
     return [...list].sort((a, b) => sort === "title" ? a.title.localeCompare(b.title) : sort === "oldest" ? (a.takenYear ?? 9999) - (b.takenYear ?? 9999) : b.createdAt - a.createdAt);

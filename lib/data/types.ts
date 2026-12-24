@@ -26,7 +26,11 @@ export type Person = {
 };
 export type NewPerson = Omit<Person, "id">;
 /** A set of photos with a title and a story. A photo can be in several albums; deleting an album never deletes photos. */
-export type Album = { id: string; title: string; story?: string; coverId?: string; photoIds: string[]; createdBy: string; createdAt: number };
+export type Album = {
+  id: string; title: string; story?: string; coverId?: string; photoIds: string[]; createdBy: string; createdAt: number;
+  /** "drive" marks the one album that is kept in step with the family's Google Drive folder. */
+  source?: "drive";
+};
 export type Comment = { id: string; photoId: string; authorId: string; body: string; createdAt: number };
 export type Activity = { id: string; actorId: string; verb: string; detail: string; photoId?: string; createdAt: number };
 export type Presence = { memberId: string; where: string; at: number };
@@ -65,7 +69,14 @@ export interface ArchiveStore {
   findByHash(hash: string): Promise<Photo | undefined>;
   /** Stores the original and its thumbnail, then the record. Reports bytes sent so far. */
   addPhoto(meta: NewPhoto, original: Blob, thumb: Blob, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<Photo>;
+  /** Records a picture that lives somewhere else (the family's Drive folder) without copying it. `src` is where to load it from. */
+  linkPhoto(meta: NewPhoto, src: string): Promise<Photo>;
   updatePhoto(id: string, patch: Partial<Photo>): Promise<void>;
+  /**
+   * Adds or removes the signed-in member's own name on a photo ("That's me").
+   * A backend must allow this for every role, including a Viewer, who may not otherwise edit photos.
+   */
+  tagSelf(photoId: string, name: string, on: boolean): Promise<void>;
   deletePhoto(id: string): Promise<void>;
   /**
    * Replaces a person's name wherever photos name them, after a profile or a relative is renamed.

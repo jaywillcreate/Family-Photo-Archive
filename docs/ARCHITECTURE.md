@@ -56,3 +56,15 @@
 ## Not built yet
 
 Sign-in and invitations (profiles are switched by hand until then), saved slideshows with music, share links for guests, face boxes on photos, near-duplicate detection, server-made thumbnails for HEIC and TIFF, video transcoding, and email notices.
+
+## Family Album from Google Drive
+
+- The family's shared Drive folder is read on the server (`lib/drive/server.ts`). With `GOOGLE_DRIVE_API_KEY` set it uses the Drive API and follows subfolders three levels down, up to 2,000 pictures. Without a key it reads Google's public folder page, which is not a documented interface and can break; set the key for real use. The folder must be shared as "Anyone with the link".
+- `/api/family-album` returns the list, remembered for ten minutes. `/api/family-album/img/<id>?w=640` returns one picture at a set width and is cached at the edge for a day. Only files in the listing are served, and the key never reaches the browser.
+- Pictures are not copied. Each one becomes a photo record that points at the folder (`linkPhoto`, hash `drive:<file id>`), gathered in one album marked `source: "drive"`. So they behave like any other photo: comments, favourites, names, slideshows.
+- The sync runs when someone whose role can upload opens the albums page or the Family Album, at most once a minute, and on "Check for new photos". It only adds: a picture removed from the folder keeps its record, tags and comments, though its image will stop loading.
+- **That's me** (`tagSelf`) adds or removes the signed-in member's own name on a photo. Every role may do it, including a Viewer; the database function `tag_me` uses the caller's profile name, not one sent by the browser. Photos naming a member show on their profile under "Photos of me".
+
+## Profile changes
+
+A profile is edited in one place (`ProfileDialog`) and the change is carried to everything that shows it: the profile list every screen reads is reloaded on change, the name is replaced on the photos that name the person (`renameInPhotos`), and the linked relative in the family tree is updated. Activity log lines written after the change use the new name.

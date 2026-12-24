@@ -66,3 +66,13 @@ Photos never pass through Vercel's functions (they go from the browser to storag
 1. Create a Supabase project, run the five migrations in order, and set the three values in `.env.local` (see `.env.example`).
 2. Add sign-in and invitations; replace "Switch profile" with the signed-in member, and link `members.user_id` so the profile rules in `0003_profiles.sql` apply.
 3. Guest share links for albums and slideshows, saved slideshows with music, and face boxes on photos.
+
+## Family Album from Google Drive
+
+`/albums/family-album` shows the pictures in the family's shared Drive folder, and anyone can choose **That's me** on a photo to add it to their profile.
+
+1. In Google Drive, share the folder as **Anyone with the link** (Viewer).
+2. In Google Cloud, create an API key with the **Google Drive API** enabled.
+3. In Vercel, add `GOOGLE_DRIVE_API_KEY` under Settings, Environment Variables (Production and Preview), then redeploy. Add `GOOGLE_DRIVE_FOLDER_ID` only to use a different folder.
+
+Without the key the site tries Google's public folder page instead, which may stop working without notice. Details are in `docs/ARCHITECTURE.md`.

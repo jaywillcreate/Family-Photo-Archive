@@ -1,3 +1,4 @@
+import { sized } from "./familyAlbum.ts";
 import type { Activity, Album, ArchiveStore, ChangeTable, Comment, Member, MemberPatch, NewMember, NewPhoto, Person, Photo, Presence } from "./types.ts";
 import { MEMBERS, SEED_ALBUMS, SEED_PEOPLE, SEED_PHOTOS } from "./seed.ts";
 import { initialsOf } from "./profile.ts";
@@ -177,8 +178,21 @@ export class LocalStore implements ArchiveStore {
     for (const size of ["full", "thumb"]) { const url = this.urls.get(id + ":" + size); if (url) { URL.revokeObjectURL(url); this.urls.delete(id + ":" + size); } }
     this.emit("photos"); if (comments.length) this.emit("comments");
   }
+  async linkPhoto(meta: NewPhoto, src: string) {
+    await this.seeded;
+    const photo: Photo = { ...meta, id: uid(), createdAt: Date.now(), favouriteBy: [], people: [], src };
+    await this.write(["photos"], (st) => st("photos").put(photo, photo.id));
+    this.emit("photos");
+    return photo;
+  }
+  async tagSelf(photoId: string, name: string, on: boolean) {
+    const cur = await this.getPhoto(photoId); if (!cur) return;
+    const people = on ? [...new Set([...cur.people, name])] : cur.people.filter((p) => p !== name);
+    await this.write(["photos"], (st) => st("photos").put({ ...cur, people }, photoId));
+    this.emit("photos");
+  }
   async photoUrl(photo: Photo, size: "thumb" | "full") {
-    if (photo.src) return photo.src;
+    if (photo.src) return sized(photo.src, size);
     const key = photo.id + ":" + size;
     const hit = this.urls.get(key); if (hit) return hit;
     const blob = (await done((await this.tx("blobs")).get(key))) as Blob | undefined;
